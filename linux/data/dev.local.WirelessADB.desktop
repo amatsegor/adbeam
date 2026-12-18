@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ADBeam
+Comment=Pair Android phones for wireless debugging
+Exec=adbeam
+Icon=dev.local.WirelessADB
+Terminal=false
+Categories=Development;
+Keywords=adb;android;wireless;debugging;pair;
+StartupNotify=true

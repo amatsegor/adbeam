@@ -1,0 +1,5 @@
+module CQREncode [system] {
+    header "shim.h"
+    link "qrencode"
+    export *
+}

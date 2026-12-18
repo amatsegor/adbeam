@@ -122,6 +122,34 @@ In the app's Settings, set the adb path to that `fake-adb` and click Apply. Then
 "$FAKE" sim reset
 ```
 
+## Linux
+
+A native GTK 4 + libadwaita app in Swift (`linux/`, its own SwiftPM package that depends on the root package for `WirelessADBCore`). It calls GTK's and libadwaita's C APIs directly through two system-library targets found with pkg-config (`libadwaita-1`, `libqrencode`), with no Swift GTK binding in between. It draws the shared `ViewState` and sends `PairingModel.Action`s in-process, so every text and rule comes from the core, as on the Mac and on Windows. The QR code is encoded by libqrencode and drawn with Cairo.
+
+Requires GTK ≥ 4.12 and libadwaita ≥ 1.5 (Ubuntu 24.04, Debian 13, Fedora 40 or newer), the Swift 6 toolchain for Linux ([swift.org/install](https://www.swift.org/install/linux/), e.g. with swiftly) and adb.
+
+```bash
+sudo apt install libgtk-4-dev libadwaita-1-dev libqrencode-dev pkg-config adb avahi-utils   # Fedora: gtk4-devel libadwaita-devel qrencode-devel android-tools avahi-tools
+cd linux
+swift run wireless-adb            # --dark / --light to force a style
+scripts/install.sh                # release build → ~/.local/bin/adbeam, plus the icon and a .desktop entry for the app grid
+```
+
+**AppImage.** `linux/scripts/appimage.sh` (run on Linux) writes `linux/dist/ADBeam-<version>-<arch>.AppImage` for the machine's architecture; the version comes from `scripts/build-app.sh`. It links the Swift runtime and Foundation in statically (`--static-swift-stdlib`) and bundles libqrencode, so the file is about 21 MB. GTK 4 and libadwaita come from the system, so it runs on Ubuntu 24.04, Debian 13, Fedora 40 or newer, not older ones. The first run downloads `appimagetool` into `linux/.build/tools` (set `APPIMAGETOOL` to use your own). Only ARM64 has been built and tried so far; x86_64 needs the same script run on an x86_64 machine.
+
+- *Running it:* `chmod +x ADBeam-*.AppImage`, then open it. AppImages need FUSE 2, which Ubuntu 24.04 doesn't install by default (`sudo apt install libfuse2t64`); without it, run it with `--appimage-extract-and-run`.
+- It doesn't add itself to the app grid. `scripts/install.sh` does that for a build from source; for the AppImage, use a tool such as Gear Lever or AppImageLauncher.
+
+- **Settings** live in `$XDG_CONFIG_HOME/ADBeam/settings.json` (`~/.config/ADBeam/settings.json`): the chosen adb, "Scan for phones", phone names.
+- **Finding adb**: the login shell's `PATH`, then `ANDROID_HOME` / `ANDROID_SDK_ROOT`, `~/Android/Sdk`, `/usr/bin`, `/usr/lib/android-sdk`, `/opt/android-sdk`, Linuxbrew and `~/.local/bin`.
+- **adb without mDNS: avahi steps in.** Debian's and Ubuntu's `adb` package is built without mDNS (`adb mdns check` prints nothing), and Google publishes no ARM64 Linux platform-tools. With such an adb, ADBeam finds phones itself with `avahi-browse` (package `avahi-utils`; it needs `avahi-daemon`, which every GNOME desktop runs). It reads both `_adb-tls-pairing._tcp` and `_adb-tls-connect._tcp` services, so QR pairing, the pairing-code list and Nearby work as usual. Pairing and connecting still go through adb by address (`adb pair ip:port`, `adb connect ip:port`), which needs no mDNS in adb. The adb server can't reconnect to phones by itself then, so after pairing ADBeam runs `adb connect`. Without `avahi-browse`, a banner says to install it. Google's platform-tools (x86_64) have mDNS built in and need none of this.
+- **USB** needs udev rules (`android-sdk-platform-tools-common` on Debian/Ubuntu, `android-udev-rules` elsewhere).
+- **Main loop.** `PairingModel` is `@MainActor`, and on Linux nothing drains Swift's main dispatch queue while GLib's main loop runs. The app watches libdispatch's main-queue eventfd from GLib (`linux/Sources/WirelessADBGtk/GLib.swift`), the way Foundation's RunLoop does, and redraws from `withObservationTracking`.
+
+To try it without a phone: build the root package (`swift build` at the root), then point the app at `.build/debug/fake-adb` in Settings, or write `{"adbPath": "/path/to/.build/debug/fake-adb"}` into the settings file. Set `FAKE_ADB_STATE` to the same file for the app and for your `fake-adb sim …` commands. `WIRELESS_ADB_AUTODETECT=0` shows the app as if adb weren't installed. Screenshots of the main states against fake-adb are in `linux/screenshots/`.
+
+**In a VM.** Under UTM/QEMU with virtio-gpu (virgl), GTK's default `ngl` renderer draws no symbolic icons; use `GSK_RENDERER=gl` (e.g. in `~/.config/environment.d/gsk.conf`). For mDNS from real phones the VM needs bridged networking. The test VM was Ubuntu 24.04 arm64 under UTM, bridged on the Mac's Wi-Fi.
+
 ## Layout
 
 ```
@@ -130,6 +158,7 @@ Sources/WirelessADB       SwiftUI app, Bonjour watcher
 Sources/ADBSimulator      simulated adb server + phones
 Sources/fake-adb          adb stand-in backed by the simulator
 Tests/WirelessADBTests
+linux/                    GTK 4 + libadwaita app (Sources/WirelessADBGtk), icons and .desktop entry (data/), scripts/install.sh, scripts/appimage.sh
 scripts/build-app.sh
 scripts/make-icon.swift   draws the icon → Resources/AppIcon.icns (run: swift scripts/make-icon.swift)
 ```
