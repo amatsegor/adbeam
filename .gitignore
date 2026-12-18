@@ -1,0 +1,16 @@
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+*.xcodeproj/
+xcuserdata/
+
+# Built apps and packages (scripts/build-app.sh, scripts/package.sh)
+build/
+*.dmg
+
+# VM images and downloads
+*.iso
+*.utm/
+
+# macOS
+.DS_Store
