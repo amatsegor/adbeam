@@ -277,6 +277,22 @@ struct AdbSetupTests {
         #expect(model.mdnsProblem?.contains("turned off") == true)
     }
 
+    /// Debian's and Ubuntu's adb are built without mDNS: `adb mdns check` prints nothing and exits 0.
+    @Test func adbBuiltWithoutMdns() async {
+        struct DistroAdb: ADBRunning {
+            let simulated = SimulatedADB()
+            var path: String { simulated.path }
+            func run(_ args: [String], timeout: TimeInterval) async -> CommandResult {
+                args == ["mdns", "check"] ? CommandResult(status: 0, stdout: "") : await simulated.run(args, timeout: timeout)
+            }
+        }
+        let adb = DistroAdb()
+        // No avahi fallback here (AvahiTests covers that), so the banner says what's wrong.
+        let model = PairingModel(timing: .fast, defaults: .isolated(), makeRunner: { _ in adb }, mdnsFallback: { nil })
+        await model.setUp()
+        #expect(model.mdnsProblem?.contains("built without mDNS") == true)
+    }
+
     @Test func disconnectAWirelessDevice() async throws {
         let adb = SimulatedADB()
         let model = await makeModel(adb)
@@ -337,7 +353,7 @@ struct BlockedNetworkTests {
         await model.pairManually(address: "192.168.0.228:\(dialog.port)", code: "679016")?.value
         #expect(model.networkBlocked)
         guard case .failed(let message) = model.codePhase else { Issue.record("\(model.codePhase)"); return }
-        #expect(message == "macOS is blocking adb from your local network. Restart the adb server from this app, and click Allow if macOS asks.")
+        #expect(message == Wording.networkBlocked)
 
         await model.restartAdbServer()?.value
         #expect(!model.networkBlocked)

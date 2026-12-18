@@ -1,9 +1,9 @@
 #!/bin/bash
-# Builds "Wireless ADB.app" into ./build. Usage: scripts/build-app.sh [--install]
+# Builds "ADBeam.app" into ./build. Usage: scripts/build-app.sh [--install]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_NAME="Wireless ADB"
+APP_NAME="ADBeam"
 BUNDLE_ID="dev.local.wirelessadb"
 VERSION="0.3.0"
 APP="build/$APP_NAME.app"
@@ -31,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Wireless ADB finds Android phones on your network that are ready for wireless debugging.</string>
+    <string>ADBeam finds Android phones on your network that are ready for wireless debugging.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_adb-tls-pairing._tcp</string>

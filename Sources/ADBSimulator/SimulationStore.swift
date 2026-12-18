@@ -8,6 +8,7 @@ import Musl
 import WinSDK
 #endif
 import Foundation
+import WirelessADBCore
 
 /// Keeps an `ADBSimulation` in a JSON file so separate `fake-adb` processes share one simulated world.
 /// Access is serialized with `flock` (`LockFileEx` on Windows), since the app runs several adb commands at once.
@@ -32,7 +33,7 @@ public struct SimulationStore {
         // LockFileEx is Windows' flock: an exclusive lock on the whole file, released when the handle closes.
         let lockPath = url.withUnsafeFileSystemRepresentation { String(cString: $0!) } + ".lock"
         let handle = lockPath.withCString(encodedAs: UTF16.self) {
-            CreateFileW($0, GENERIC_READ | GENERIC_WRITE, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+            CreateFileW($0, DWORD(GENERIC_READ) | DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
                         nil, DWORD(OPEN_ALWAYS), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
         }
         guard let handle, handle != INVALID_HANDLE_VALUE else { throw CocoaError(.fileWriteNoPermission) }
@@ -63,7 +64,7 @@ public struct SimulationStore {
         if sim != before {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(sim).write(to: url, options: .atomic)
+            try ADB.write(encoder.encode(sim), to: url) // see ADB.spawnLock
         }
         return result
     }

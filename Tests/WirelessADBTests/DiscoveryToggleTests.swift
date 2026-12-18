@@ -41,9 +41,11 @@ struct DiscoveryToggleTests {
         try await waitUntil { model.phones.first?.wifiTransports.first?.address == "10.0.0.7:\(phone.connectPort)" }
         #expect(await mdnsPolls(adb) == 1)
 
-        try await Task.sleep(for: .milliseconds(150)) // ~15 polls
+        // Ten more polls (~100 ms at full speed; a busy machine, like a small Linux VM running the suite in
+        // parallel, takes longer, so wait for the polls rather than a fixed time): still that one mDNS look.
+        let polled = await adb.commands(named: "devices").count
+        try await waitUntil { await adb.commands(named: "devices").count >= polled + 10 }
         #expect(await mdnsPolls(adb) == 1)
-        #expect(await adb.commands(named: "devices").count > 10)
     }
 
     /// adb's list happened to miss the phone when its connection appeared: ask again until the address is known.

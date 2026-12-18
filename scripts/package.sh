@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/Wireless-ADB-<version>.dmg to hand to other Macs. Usage: scripts/package.sh
+# Builds build/ADBeam-<version>.dmg to hand to other Macs. Usage: scripts/package.sh
 #
 # How well it opens elsewhere depends on what this Mac has:
 #  - A "Developer ID Application" certificate in the keychain (paid Apple Developer Program):
@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_NAME="Wireless ADB"
+APP_NAME="ADBeam"
 # Developer ID, if there is one, signs the dmg too; build-app.sh picks the app's identity the same way
 # (else Apple Development, else ad-hoc).
 IDENTITY="$(security find-identity -v -p codesigning | awk 'index($0, "\"Developer ID Application:") { print $2; exit }')"
@@ -19,7 +19,7 @@ IDENTITY="${IDENTITY:--}"
 
 scripts/build-app.sh
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "build/$APP_NAME.app/Contents/Info.plist")
-DMG="build/Wireless-ADB-$VERSION.dmg"
+DMG="build/ADBeam-$VERSION.dmg"
 
 STAGE="build/dmg"
 rm -rf "$STAGE" "$DMG"
@@ -29,16 +29,16 @@ ln -s /Applications "$STAGE/Applications"
 
 if [ "$IDENTITY" = "-" ]; then
     cat > "$STAGE/If it won't open.txt" <<'TXT'
-Wireless ADB isn't signed with an Apple Developer ID, so the first time
+ADBeam isn't signed with an Apple Developer ID, so the first time
 macOS refuses to open it ("can't be opened" / "Apple could not verify…").
 That's expected; approve it once:
 
-1. Drag Wireless ADB to Applications and try to open it (it will refuse).
+1. Drag ADBeam to Applications and try to open it (it will refuse).
 2. Open System Settings › Privacy & Security, scroll down to
-   "Wireless ADB was blocked…" and click Open Anyway, then confirm.
+   "ADBeam was blocked…" and click Open Anyway, then confirm.
 
 Or, in Terminal:
-   xattr -dr com.apple.quarantine "/Applications/Wireless ADB.app"
+   xattr -dr com.apple.quarantine "/Applications/ADBeam.app"
 
 After that it opens normally.
 TXT

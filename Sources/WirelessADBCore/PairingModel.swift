@@ -93,6 +93,10 @@ public final class PairingModel {
     /// The pairing service picked in the pairing-code list (also set from Nearby's "Pair…").
     public var selectedPairingService: String?
     public static let manualTarget = "manual"
+    /// The digits typed in the selected service's code box and in the manual one, for UIs that send
+    /// `Action.editPairingCode` / `.editManualCode` (Action.swift).
+    public internal(set) var pairingCodeDraft = ""
+    public internal(set) var manualCodeDraft = ""
 
     // Devices
     /// What `adb devices -l` lists: one entry per transport.
@@ -128,11 +132,41 @@ public final class PairingModel {
     private var blindPolls = 0
     static let blindPollsBeforeWarning = 4
     private var pollTask: Task<Void, Never>?
+    /// Counts `setUp` calls, so a late one can tell it's been overtaken.
+    private var setUpGeneration = 0
+
+    /// Lists adb's mDNS services when the adb in use has no mDNS of its own.
+    public struct MdnsFallback: Sendable {
+        /// For the log: what is doing the looking.
+        public let name: String
+        /// Nil when the lookup failed (the reason goes to the log).
+        public let browse: @Sendable () async -> [MdnsService]?
+
+        public init(name: String, browse: @escaping @Sendable () async -> [MdnsService]?) {
+            self.name = name
+            self.browse = browse
+        }
+
+        /// avahi on Linux, when `avahi-browse` is installed; nothing elsewhere.
+        public nonisolated static func system() -> MdnsFallback? {
+            #if os(Linux)
+            guard let path = Avahi.locate() else { return nil }
+            return MdnsFallback(name: path) { await Avahi.browse(path: path) }
+            #else
+            return nil
+            #endif
+        }
+    }
+    private let makeMdnsFallback: @Sendable () -> MdnsFallback?
+    /// In use: adb has no mDNS, so phones are found with this instead.
+    private var mdnsFallback: MdnsFallback?
 
     public init(timing: Timing = .standard,
-                defaults: UserDefaults = .standard,
+                defaults: UserDefaults = ADB.settings,
                 makeRunner: @escaping RunnerFactory = PairingModel.defaultRunnerFactory,
-                runnerForPath: @escaping @Sendable (String) -> any ADBRunning = { ProcessADB(path: $0) }) {
+                runnerForPath: @escaping @Sendable (String) -> any ADBRunning = { ProcessADB(path: $0) },
+                mdnsFallback: @escaping @Sendable () -> MdnsFallback? = { MdnsFallback.system() }) {
+        self.makeMdnsFallback = mdnsFallback
         self.timing = timing
         self.defaults = defaults
         self.makeRunner = makeRunner
@@ -259,9 +293,14 @@ public final class PairingModel {
 
     /// Locates adb, starts its server and checks mDNS support.
     public func setUp() async {
+        // A newer setUp (the user chose another adb meanwhile) owns the result: this one stops at its next await,
+        // so a slow `adb version` from before can't overwrite what the newer one found.
+        setUpGeneration &+= 1
+        let generation = setUpGeneration
         let factory = makeRunner
         let custom = customAdbPath
         let found = await Task.detached { factory(custom) }.value
+        guard generation == setUpGeneration else { return }
         runner = found
         adbPath = found?.path
         if let custom, found?.path != custom {
@@ -285,21 +324,49 @@ public final class PairingModel {
         }
         reportedMissingAdb = false
         let version = await adb.run(["version"], timeout: 10)
+        guard generation == setUpGeneration else { return }
         adbVersion = version.stdout
             .split(whereSeparator: \.isNewline)
             .first { $0.hasPrefix("Version") }
             .map { String($0.dropFirst("Version ".count)) } ?? ""
         _ = await adb.run(["start-server"], timeout: 15)
         let check = await adb.run(["mdns", "check"], timeout: 10)
+        guard generation == setUpGeneration else { return }
         let text = check.output.lowercased()
+        mdnsFallback = nil
         if check.status != 0 || (text.contains("unknown") && text.contains("command")) {
             mdnsProblem = "This adb doesn't support mDNS. Update Android platform-tools."
         } else if text.contains("discovery disabled") {
             mdnsProblem = "mDNS discovery is turned off in adb (ADB_MDNS=0?)."
+        } else if check.status == 0 && text.isEmpty {
+            // Debian's and Ubuntu's adb package is built without mDNS: `adb mdns check` answers nothing at all.
+            // Find phones another way (avahi on Linux); pairing and connecting by address still go through adb.
+            if let fallback = makeMdnsFallback() {
+                mdnsFallback = fallback
+                mdnsProblem = nil
+                note("This adb has no mDNS: looking for phones with \(fallback.name).")
+            } else {
+                mdnsProblem = Self.noMdnsProblem
+            }
         } else {
             mdnsProblem = nil
         }
         note("Using \(adb.path) \(adbVersion)")
+    }
+
+    #if os(Linux)
+    static let noMdnsProblem = "This adb was built without mDNS (like Debian's and Ubuntu's adb package), so it can't find phones on the network. Install \(Avahi.package) (sudo apt install \(Avahi.package)) and ADBeam finds them itself, or pair by address."
+    #else
+    static let noMdnsProblem = "This adb was built without mDNS, so it can't find phones on the network. Use Google's platform-tools, or pair by address."
+    #endif
+
+    /// `adb mdns services`, or the same list from the fallback when adb has no mDNS.
+    private func mdnsServices(_ adb: any ADBRunning) async -> CommandResult {
+        guard let fallback = mdnsFallback else { return await adb.run(["mdns", "services"], timeout: 5) }
+        guard let services = await fallback.browse() else {
+            return CommandResult(status: 1, stdout: "", stderr: "\(fallback.name) failed")
+        }
+        return CommandResult(status: 0, stdout: ADB.formatMdnsServices(services))
     }
 
     /// One poll: re-reads mDNS services and devices, and pairs if a phone has just scanned our QR code.
@@ -308,7 +375,7 @@ public final class PairingModel {
         let m: CommandResult?
         let d: CommandResult
         if isDiscovering {
-            async let mdns = adb.run(["mdns", "services"], timeout: 5)
+            async let mdns = mdnsServices(adb)
             async let devs = adb.run(["devices", "-l"], timeout: 5)
             (m, d) = await (mdns, devs)
         } else {
@@ -319,7 +386,7 @@ public final class PairingModel {
             let wireless = Set(ADB.parseDevices(d.stdout).filter(\.isWireless).map(\.serial))
             let unknown = d.status == 0 && !wireless.isSubset(of: Set(devices.filter(\.isWireless).map(\.serial)))
             let addressMissing = phones.contains { $0.wifiTransports.contains { $0.address == nil } }
-            m = unknown || addressMissing ? await adb.run(["mdns", "services"], timeout: 5) : nil
+            m = unknown || addressMissing ? await mdnsServices(adb) : nil
             // A pairing dialog seen while we were looking may be long gone: don't offer it.
             if allServices.contains(where: { $0.kind == .pairing }) { allServices.removeAll { $0.kind == .pairing } }
             if !pairingServices.isEmpty { pairingServices = [] }
@@ -367,7 +434,7 @@ public final class PairingModel {
     }
 
     public func noteAppLocalNetworkDenied(_ denied: Bool) {
-        if denied && !appLocalNetworkDenied { note("macOS denies Wireless ADB local network access.") }
+        if denied && !appLocalNetworkDenied { note("macOS denies \(Wording.appName) local network access.") }
         appLocalNetworkDenied = denied
     }
 
@@ -490,7 +557,7 @@ public final class PairingModel {
         let log = serverLog.lowercased()
         if log.contains("no route to host") || log.contains("host is down") || log.contains("network is unreachable") {
             return PairingFailure(
-                message: "macOS is blocking adb from your local network. Restart the adb server from this app, and click Allow if macOS asks.",
+                message: Wording.networkBlocked,
                 networkBlocked: true)
         }
         if log.contains("unable to decrypt") || log.contains("failed to decrypt")
@@ -501,7 +568,7 @@ public final class PairingModel {
             return PairingFailure(message: "Nothing is listening at \(address). Is the pairing dialog still open on the phone?")
         }
         if r.status == ADB.timedOutStatus || text.isEmpty || log.contains("timed out") {
-            return PairingFailure(message: "adb pair timed out. Make sure the phone and Mac are on the same Wi-Fi.")
+            return PairingFailure(message: "adb pair timed out. Make sure the phone and \(Wording.computer) are on the same Wi-Fi.")
         }
         if text.localizedCaseInsensitiveContains("protocol fault") {
             return PairingFailure(message: "Pairing failed: the code may be wrong, or adb couldn't reach the phone. Details are in the Log.")
@@ -599,9 +666,12 @@ public final class PairingModel {
                 await refresh()
             } else {
                 note("Couldn't connect to \(address): \(text)")
+                // Google's adb says "failed to authenticate"; Debian's adb 34 just "failed to connect to <address>",
+                // with none of the reasons a network problem gives (": Connection refused" and the like).
+                let bare = lower.trimmingCharacters(in: .whitespacesAndNewlines) == "failed to connect to \(address.lowercased())"
                 nearbyStatus[phone.id] = .failed(
-                    lower.contains("authenticate")
-                        ? "This Mac isn't paired with this phone yet. Pair it first."
+                    lower.contains("authenticate") || bare
+                        ? "This \(Wording.computer) isn't paired with this phone yet. Pair it first."
                         : (text.isEmpty ? "Couldn't connect." : text))
             }
         }
@@ -671,5 +741,55 @@ public final class PairingModel {
         let chars = Array(alphabet)
         var rng = SystemRandomNumberGenerator()
         return String((0..<count).map { _ in chars[Int.random(in: 0..<chars.count, using: &rng)] })
+    }
+}
+
+/// `UserDefaults` that also keeps its values in a JSON file, and starts from that file: the settings on Windows
+/// and Linux (see `ADB.settings`). Values are read as usual; every change rewrites the file. Only what JSON
+/// holds is kept (strings, numbers, booleans, and arrays and dictionaries of them), which is all the app stores.
+final class FileBackedDefaults: UserDefaults {
+    let file: URL
+    private let lock = NSLock()
+    private var keys: Set<String> = []
+
+    init?(file: URL, suiteName: String) {
+        self.file = file
+        super.init(suiteName: suiteName)
+        // The file is the only record: drop whatever Foundation may have kept for the suite.
+        removePersistentDomain(forName: suiteName)
+        if let data = try? Data(contentsOf: file),
+           let values = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            for (key, value) in values {
+                super.set(value, forKey: key)
+                keys.insert(key)
+            }
+        }
+    }
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        super.set(value, forKey: defaultName)
+        changed(defaultName, removed: value == nil)
+    }
+    override func set(_ value: Bool, forKey defaultName: String) { set(value as Any?, forKey: defaultName) }
+    override func set(_ value: Int, forKey defaultName: String) { set(value as Any?, forKey: defaultName) }
+    override func set(_ value: Double, forKey defaultName: String) { set(value as Any?, forKey: defaultName) }
+    override func set(_ value: Float, forKey defaultName: String) { set(value as Any?, forKey: defaultName) }
+    override func removeObject(forKey defaultName: String) {
+        super.removeObject(forKey: defaultName)
+        changed(defaultName, removed: true)
+    }
+
+    private func changed(_ key: String, removed: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        if removed { keys.remove(key) } else { keys.insert(key) }
+        var values: [String: Any] = [:]
+        for key in keys {
+            if let value = super.object(forKey: key), JSONSerialization.isValidJSONObject([value]) { values[key] = value }
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: values, options: [.prettyPrinted, .sortedKeys])
+        else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? ADB.write(data, to: file)
     }
 }

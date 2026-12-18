@@ -1,4 +1,4 @@
-# Wireless ADB
+# ADBeam
 
 A small Mac app for pairing Android phones for **wireless debugging**, by QR code or 6-digit pairing code, the way Android Studio's *Pair devices using Wi-Fi* dialog does, without starting Android Studio.
 
@@ -9,7 +9,7 @@ It drives the `adb` you already have, so no extra dependencies are needed.
 Requires macOS 14+, Xcode (or the Swift toolchain) and Android platform-tools (`brew install android-platform-tools`).
 
 ```bash
-scripts/build-app.sh            # builds build/Wireless ADB.app (universal, ad-hoc signed)
+scripts/build-app.sh            # builds build/ADBeam.app (universal, ad-hoc signed)
 scripts/build-app.sh --install  # …and copies it to /Applications
 ```
 
@@ -18,13 +18,13 @@ During development: `swift run WirelessADB`.
 ### Giving it to other Macs
 
 ```bash
-scripts/package.sh   # → build/Wireless-ADB-<version>.dmg
+scripts/package.sh   # → build/ADBeam-<version>.dmg
 ```
 
 Without an Apple Developer ID, the app is only ad-hoc signed. It runs on the Mac that built it, but on any other Mac Gatekeeper refuses a downloaded or AirDropped copy ("can't be opened" / "Apple could not verify…"). The DMG then includes *If it won't open.txt* with the one-time fix: try to open it, then click **System Settings › Privacy & Security › Open Anyway**. Or run:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/Wireless ADB.app"
+xattr -dr com.apple.quarantine "/Applications/ADBeam.app"
 ```
 
 To make it open everywhere with no warnings, sign and notarize it. That needs a paid Apple Developer Program membership:
@@ -51,7 +51,7 @@ By default the app uses the adb on your shell `PATH`, then `$ANDROID_HOME` / `$A
 - **A saved choice that disappears later** (an SDK moved, say): the app says so, falls back to auto-detection, and lists that path.
 - **Detect automatically** in Settings forgets the choice.
 
-To see the app as if adb weren't installed: `WIRELESS_ADB_AUTODETECT=0 "/Applications/Wireless ADB.app/Contents/MacOS/WirelessADB"`.
+To see the app as if adb weren't installed: `WIRELESS_ADB_AUTODETECT=0 "/Applications/ADBeam.app/Contents/MacOS/WirelessADB"`.
 
 ## How it works
 
@@ -70,19 +70,19 @@ The same protocol Android Studio uses (taken from its `com.android.tools.idea.ad
 macOS's **Local Network** permission (System Settings › Privacy & Security › Local Network) is granted per app. The rules, from Apple's [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy):
 
 - **Allowed automatically:** launchd daemons, anything running as root, and command-line tools started from **Terminal.app or over SSH**, together with whatever they start.
-- **Everything else** is attributed to the app that started it. The adb server is a background process, so it gets the permission of whatever app launched it: Android Studio, an IDE's terminal, Warp, iTerm, Wireless ADB…
+- **Everything else** is attributed to the app that started it. The adb server is a background process, so it gets the permission of whatever app launched it: Android Studio, an IDE's terminal, Warp, iTerm, ADBeam…
 - **The permission is tied to the app's code signature.** An ad-hoc signature changes with every build, so macOS may treat each rebuild as a new app. Its switch can show *on* while the new build is still blocked. That's why `build-app.sh` signs with an Apple-issued certificate when there is one (a free Personal Team "Apple Development" certificate is enough here).
 
 When an adb server is blocked, `adb mdns services` lists nothing and `adb pair` fails with `error: protocol fault (couldn't read status message)`. The adb server log (`$TMPDIR/adb.<uid>.log`) says `No route to host`. The app detects this in three ways:
 
-- macOS's own Bonjour sees adb services that adb doesn't, or the server log shows `No route to host` after a failed pair. It then offers **Restart adb server**. The new server is started by Wireless ADB and runs under its permission.
-- macOS denies Wireless ADB itself. It then offers **Open Settings**. Turn Wireless ADB on; if it's already on, remove it with − and reopen the app.
+- macOS's own Bonjour sees adb services that adb doesn't, or the server log shows `No route to host` after a failed pair. It then offers **Restart adb server**. The new server is started by ADBeam and runs under its permission.
+- macOS denies ADBeam itself. It then offers **Open Settings**. Turn ADBeam on; if it's already on, remove it with − and reopen the app.
 
 adb 37 also prints the same `protocol fault` for a wrong code. The app reads the server log (`Unable to decrypt data`) to tell the two apart.
 
 **Keeping it working:**
 
-- Allow every app you start adb from (IDEs, third-party terminals) in the Local Network list. Or start the server from Terminal.app or from Wireless ADB.
+- Allow every app you start adb from (IDEs, third-party terminals) in the Local Network list. Or start the server from Terminal.app or from ADBeam.
 - To exempt a whole network for every program, regardless of who started adb (macOS 15.5+; needs admin rights and a restart; affects the whole system, so only for networks you trust):
 
   ```bash

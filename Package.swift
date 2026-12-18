@@ -4,7 +4,7 @@ import PackageDescription
 let swift5: [SwiftSetting] = [.swiftLanguageMode(.v5)]
 
 // The shared part builds on macOS, Linux and Windows: the adb logic, the simulator, fake-adb and the tests.
-// Each OS adds its own native UI: SwiftUI here (WirelessADB), GTK4 + libadwaita in linux/, WinUI 3 in windows/.
+// Each OS adds its own native UI: SwiftUI here (WirelessADB), GTK4 + libadwaita in linux/.
 var products: [Product] = [
     .library(name: "WirelessADBCore", targets: ["WirelessADBCore"]),
     .library(name: "ADBSimulator", targets: ["ADBSimulator"]),
@@ -20,6 +20,7 @@ var targets: [Target] = [
     .testTarget(
         name: "WirelessADBTests",
         dependencies: ["WirelessADBCore", "ADBSimulator"],
+        exclude: ["Fixtures"], // golden JSON, read by path (ViewStateTests, ActionTests)
         swiftSettings: swift5
     ),
 ]

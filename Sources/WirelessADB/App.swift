@@ -9,7 +9,7 @@ struct WirelessADBApp: App {
     @State private var bonjour = BonjourWatcher()
 
     var body: some Scene {
-        Window("Wireless ADB", id: "main") {
+        Window(Wording.appName, id: "main") {
             ContentView()
                 .environment(model)
                 .onAppear {

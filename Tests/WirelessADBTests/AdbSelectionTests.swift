@@ -25,22 +25,32 @@ final class AdbSelectionTests {
     /// A script that answers like adb (`version`, `mdns check`, the rest silently).
     @discardableResult
     func fakeAdb(at relative: String, version: String = "99.0.0-test") throws -> String {
-        try script(at: relative, """
+        try script(at: relative, posix: """
             case "$1" in
               version) printf 'Android Debug Bridge version 1.0.41\\nVersion \(version)\\n' ;;
               mdns) echo 'mdns daemon version [test]' ;;
               devices) echo 'List of devices attached' ;;
             esac
+            """, windows: """
+            if "%~1"=="version" (
+              echo Android Debug Bridge version 1.0.41
+              echo Version \(version)
+            )
+            if "%~1"=="mdns" echo mdns daemon version [test]
+            if "%~1"=="devices" echo List of devices attached
+            exit /b 0
             """)
     }
 
+    /// A stand-in adb at `relative` (`adb` there is `adb.exe` on Windows). Returns its path.
     @discardableResult
-    func script(at relative: String, _ body: String, executable: Bool = true) throws -> String {
-        let url = dir.appendingPathComponent(relative)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "#!/bin/bash\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: executable ? 0o755 : 0o644], ofItemAtPath: url.path)
-        return url.path
+    func script(at relative: String, posix: String, windows: String, executable: Bool = true) throws -> String {
+        try StandInAdb.write(at: dir.appendingPathComponent(relative), posix: posix, windows: windows, executable: executable)
+    }
+
+    /// A folder or file under the test directory, as the user would type it.
+    func path(_ relative: String) -> String {
+        dir.appendingPathComponent(relative).nativePath
     }
 
     /// Like the app's real factory, but auto-detection only knows `autoPaths`.
@@ -57,17 +67,17 @@ final class AdbSelectionTests {
     @Test func resolvesBinaryPlatformToolsAndSdkFolders() throws {
         let adb = try fakeAdb(at: "sdk/platform-tools/adb")
         #expect(PairingModel.resolveAdb(adb) == adb)
-        #expect(PairingModel.resolveAdb(dir.appendingPathComponent("sdk/platform-tools").path) == adb)
-        #expect(PairingModel.resolveAdb(dir.appendingPathComponent("sdk").path) == adb)
-        #expect(PairingModel.resolveAdb(dir.appendingPathComponent("sdk").path + "/") == adb)
+        #expect(PairingModel.resolveAdb(path("sdk/platform-tools")) == adb)
+        #expect(PairingModel.resolveAdb(path("sdk")) == adb)
+        #expect(PairingModel.resolveAdb(path("sdk") + ADB.path("", "")) == adb) // trailing separator
         #expect(PairingModel.resolveAdb("  \(adb)  ") == adb)
     }
 
     @Test func rejectsWhatIsNotRunnable() throws {
-        let notExecutable = try script(at: "plain/adb", "echo hi", executable: false)
+        let notExecutable = try script(at: "plain/adb", posix: "echo hi", windows: "echo hi", executable: false)
         #expect(PairingModel.resolveAdb(notExecutable) == nil)
-        #expect(PairingModel.resolveAdb(dir.appendingPathComponent("plain").path) == nil) // folder without a runnable adb
-        #expect(PairingModel.resolveAdb(dir.appendingPathComponent("nothing-here").path) == nil)
+        #expect(PairingModel.resolveAdb(path("plain")) == nil) // folder without a runnable adb
+        #expect(PairingModel.resolveAdb(path("nothing-here")) == nil)
         #expect(PairingModel.resolveAdb("") == nil)
     }
 
@@ -90,7 +100,7 @@ final class AdbSelectionTests {
         await model.setUp()
         #expect(model.adbPath == nil)
 
-        await model.useAdb(at: dir.appendingPathComponent("Android/sdk").path).value
+        await model.useAdb(at: path("Android/sdk")).value
 
         #expect(model.adbPath == adb)
         #expect(model.adbVersion == "99.0.0-test")
@@ -99,7 +109,7 @@ final class AdbSelectionTests {
     }
 
     @Test func adbInstalledWhileTheAppIsOpen() async throws {
-        let later = dir.appendingPathComponent("brew/adb").path
+        let later = path("brew/adb" + (ADB.executableName.hasSuffix(".exe") ? ".exe" : ""))
         let model = model(autoPaths: [later])
         model.start()
         defer { model.stop() }
@@ -113,7 +123,7 @@ final class AdbSelectionTests {
     // MARK: Wrong choices
 
     @Test func somethingThatIsNotAdb() async throws {
-        let impostor = try script(at: "bin/adb", "echo 'hello'")
+        let impostor = try script(at: "bin/adb", posix: "echo 'hello'", windows: "echo hello")
         let model = model()
         await model.useAdb(at: impostor).value
 
@@ -163,12 +173,23 @@ final class AdbSelectionTests {
     }
 
     @Test func listsClearWhenAdbGoesAway() async throws {
-        let adb = try script(at: "gone/adb", """
+        let adb = try script(at: "gone/adb", posix: """
             case "$1" in
               version) printf 'Android Debug Bridge version 1.0.41\\nVersion 1\\n' ;;
               devices) printf 'List of devices attached\\nR5CT1234\\tdevice model:Pixel_8\\n' ;;
               mdns) [ "$2" = services ] && printf 'adb-R5CT1234-abc\\t_adb-tls-pairing._tcp\\t10.0.0.2:4000\\n' ;;
             esac
+            """, windows: """
+            if "%~1"=="version" (
+              echo Android Debug Bridge version 1.0.41
+              echo Version 1
+            )
+            if "%~1"=="devices" (
+              echo List of devices attached
+              echo R5CT1234 device model:Pixel_8
+            )
+            if "%~1"=="mdns" if "%~2"=="services" echo adb-R5CT1234-abc _adb-tls-pairing._tcp 10.0.0.2:4000
+            exit /b 0
             """)
         let model = model()
         await model.useAdb(at: adb).value
@@ -209,4 +230,80 @@ final class AdbSelectionTests {
         #expect(paths.prefix(3) == ["/chosen/adb", "/shell/adb", "/root/platform-tools/adb"])
     }
     #endif
+
+    // MARK: Choosing adb while the app is still setting one up
+
+    /// The app found adb on its own and is still asking it for its version when the user picks another
+    /// (the Windows app does that at startup): the late answer mustn't land next to the chosen path.
+    @Test func lateVersionFromAnEarlierAdbIsDropped() async throws {
+        let chosen = try fakeAdb(at: "chosen/adb", version: "99.0.0-chosen")
+        let model = PairingModel(timing: .fast, defaults: defaults, makeRunner: { custom -> (any ADBRunning)? in
+            if let custom { return ProcessADB(path: custom) }
+            return SlowVersionADB()
+        })
+        let first = Task { await model.setUp() }
+        try await waitUntil { model.adbPath == SlowVersionADB.path } // now waiting for its `adb version`
+
+        await model.useAdb(at: chosen).value
+        await first.value
+
+        #expect(model.adbPath == chosen)
+        #expect(model.adbVersion == "99.0.0-chosen")
+        #expect(model.log.last == "Using \(chosen) 99.0.0-chosen")
+    }
+
+    // MARK: Settings kept between launches
+
+    @Test func settingsFileLocation() {
+        #if os(Windows)
+        let file = ADB.settingsFile(environment: ["APPDATA": #"C:\Users\me\AppData\Roaming"#], home: #"C:\Users\me"#)
+        #expect(file.nativePath == #"C:\Users\me\AppData\Roaming\ADBeam\settings.json"#)
+        #else
+        #expect(ADB.settingsFile(environment: ["XDG_CONFIG_HOME": "/x/cfg"], home: "/h").path == "/x/cfg/ADBeam/settings.json")
+        #expect(ADB.settingsFile(environment: [:], home: "/h").path == "/h/.config/ADBeam/settings.json")
+        #expect(ADB.settingsFile(environment: ["XDG_CONFIG_HOME": "relative"], home: "/h").path == "/h/.config/ADBeam/settings.json")
+        #endif
+        #if os(macOS)
+        #expect(ADB.settings === UserDefaults.standard) // the Mac app keeps using its defaults
+        #endif
+    }
+
+    /// Windows and Linux keep settings in a JSON file: what the user set is there on the next launch.
+    @Test func settingsSurviveARestart() async throws {
+        let adb = try fakeAdb(at: "chosen/adb")
+        let file = dir.appendingPathComponent("config/ADBeam/settings.json")
+        let suites = [suite + "-a", suite + "-b"]
+        defer { for s in suites { UserDefaults.standard.removePersistentDomain(forName: s) } }
+
+        let before = PairingModel(timing: .fast, defaults: try #require(FileBackedDefaults(file: file, suiteName: suites[0])))
+        await before.useAdb(at: adb).value
+        before.alwaysDiscover = false
+        let settings = try #require(FileBackedDefaults(file: file, suiteName: suites[0]))
+        settings.set("gone soon", forKey: "scratch")
+        settings.set(["serial-1": "Pixel 8"], forKey: PairingModel.knownNamesKey)
+        settings.removeObject(forKey: "scratch")
+
+        // Another suite, so only the file can carry the values over.
+        let after = try #require(FileBackedDefaults(file: file, suiteName: suites[1]))
+        #expect(PairingModel(timing: .fast, defaults: after).customAdbPath == adb)
+        #expect(PairingModel(timing: .fast, defaults: after).alwaysDiscover == false)
+        #expect(after.dictionary(forKey: PairingModel.knownNamesKey) as? [String: String] == ["serial-1": "Pixel 8"])
+        #expect(after.object(forKey: "scratch") == nil)
+
+        after.set(true, forKey: PairingModel.alwaysDiscoverKey)
+        #expect(try #require(FileBackedDefaults(file: file, suiteName: suites[0])).bool(forKey: PairingModel.alwaysDiscoverKey))
+    }
+}
+
+/// An adb that takes a while to say its version.
+private struct SlowVersionADB: ADBRunning {
+    static let path = "/found/automatically/adb"
+    var path: String { Self.path }
+    func run(_ args: [String], timeout: TimeInterval) async -> CommandResult {
+        guard args == ["version"] else { return CommandResult(status: 0, stdout: "") }
+        try? await Task.sleep(for: .seconds(1.5))
+        return CommandResult(status: 0, stdout: "Android Debug Bridge version 1.0.41\nVersion 1.0-automatic\n")
+    }
+    func serverLogMark() async -> UInt64 { 0 }
+    func serverLog(since mark: UInt64) async -> String { "" }
 }

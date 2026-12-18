@@ -110,7 +110,7 @@ struct ParsingTests {
             12-18 12:00:39.017 47974 34595625 E adb     : pairing_client.cpp:133 Failed to start pairing connection client [failed to connect to '192.168.0.228:37825': No route to host]
             """)
         #expect(f.networkBlocked)
-        #expect(f.message == "macOS is blocking adb from your local network. Restart the adb server from this app, and click Allow if macOS asks.")
+        #expect(f.message == Wording.networkBlocked)
         #if os(macOS)
         #expect(f.message.hasPrefix("macOS is blocking adb from your local network"))
         #endif

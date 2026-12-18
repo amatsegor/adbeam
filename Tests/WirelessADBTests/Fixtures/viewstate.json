@@ -1,0 +1,278 @@
+{
+  "abi" : 1,
+  "code" : {
+    "busy" : false,
+    "codeLength" : 6,
+    "draft" : "1234",
+    "manualDraft" : "",
+    "manualPhase" : {
+      "indicator" : "failure",
+      "secondary" : false,
+      "selectable" : true,
+      "text" : "Enter the address as IP:port, e.g. 192.168.1.20:37123"
+    },
+    "services" : [
+      {
+        "address" : "192.168.1.21:37123",
+        "id" : "adb-R5CT1234-XyZabc|_adb-tls-pairing._tcp|192.168.1.21:37123",
+        "name" : "R5CT1234",
+        "selected" : true
+      }
+    ]
+  },
+  "footer" : {
+    "adbSummary" : "adb 37.0.0-14910828 · /canned/adb"
+  },
+  "log" : [
+    "Using /canned/adb 37.0.0-14910828"
+  ],
+  "nearby" : {
+    "phones" : [
+      {
+        "action" : {
+          "enabled" : true,
+          "help" : "Enter the 6-digit code the phone shows",
+          "title" : "Pair…"
+        },
+        "busy" : false,
+        "id" : "R5CT1234",
+        "kind" : "waitingToPair",
+        "name" : "R5CT1234",
+        "pairingServiceId" : "adb-R5CT1234-XyZabc|_adb-tls-pairing._tcp|192.168.1.21:37123",
+        "subtitle" : "192.168.1.21:37123 · waiting to pair"
+      },
+      {
+        "action" : {
+          "enabled" : true,
+          "help" : "adb connect 192.168.1.22:40555",
+          "title" : "Connect"
+        },
+        "busy" : false,
+        "id" : "SM0001",
+        "kind" : "readyToConnect",
+        "name" : "SM0001",
+        "subtitle" : "192.168.1.22:40555 · ready to connect"
+      }
+    ],
+    "scanning" : true
+  },
+  "phones" : [
+    {
+      "battery" : {
+        "level" : 24,
+        "state" : "low",
+        "step" : 2,
+        "text" : "24%"
+      },
+      "connectionsLabel" : "Connections",
+      "disconnect" : {
+        "help" : "adb disconnect adb-1A031FDF6004L3-AbCdEf._adb-tls-connect._tcp",
+        "title" : "Disconnect Wi-Fi"
+      },
+      "id" : "1A031FDF6004L3",
+      "name" : "Google Pixel 6",
+      "online" : true,
+      "problems" : [
+
+      ],
+      "readingDetails" : false,
+      "serial" : "1A031FDF6004L3",
+      "status" : {
+        "health" : "online",
+        "text" : "online"
+      },
+      "system" : "Android 17 · API 37",
+      "transports" : [
+        {
+          "label" : "USB",
+          "link" : "usb",
+          "online" : true,
+          "serial" : "1A031FDF6004L3"
+        },
+        {
+          "label" : "Wi-Fi · 192.168.1.20:40101",
+          "link" : "wifi",
+          "online" : true,
+          "serial" : "adb-1A031FDF6004L3-AbCdEf._adb-tls-connect._tcp"
+        }
+      ]
+    },
+    {
+      "connectionsLabel" : "Connection",
+      "id" : "0A1B2C3D",
+      "name" : "0A1B2C3D",
+      "online" : false,
+      "problems" : [
+        "Unlock the phone and allow USB debugging for this Mac when it asks."
+      ],
+      "readingDetails" : false,
+      "serial" : "0A1B2C3D",
+      "status" : {
+        "health" : "attention",
+        "text" : "unauthorized"
+      },
+      "transports" : [
+        {
+          "label" : "USB · unauthorized",
+          "link" : "usb",
+          "online" : false,
+          "serial" : "0A1B2C3D"
+        }
+      ]
+    },
+    {
+      "connectionsLabel" : "Connection",
+      "disconnect" : {
+        "help" : "adb disconnect 192.168.1.40:5555",
+        "title" : "Disconnect"
+      },
+      "id" : "192.168.1.40:5555",
+      "name" : "192.168.1.40:5555",
+      "online" : false,
+      "problems" : [
+        "adb lost this phone. Toggle Wireless debugging off and on, or disconnect to clear it."
+      ],
+      "readingDetails" : false,
+      "status" : {
+        "health" : "attention",
+        "text" : "offline"
+      },
+      "transports" : [
+        {
+          "label" : "Wi-Fi · 192.168.1.40:5555 · offline",
+          "link" : "wifi",
+          "online" : false,
+          "serial" : "192.168.1.40:5555"
+        }
+      ]
+    }
+  ],
+  "qr" : {
+    "badge" : "none",
+    "look" : "live",
+    "payload" : "WIFI:T:ADB;S:studio-0123456789;P:abcdefghijkl;;",
+    "showButton" : false,
+    "showNewCode" : true,
+    "showPairAnother" : false,
+    "status" : {
+      "indicator" : "progress",
+      "secondary" : true,
+      "selectable" : false,
+      "text" : "Waiting for a phone to scan…"
+    }
+  },
+  "scan" : {
+    "alwaysDiscover" : true,
+    "canStop" : false,
+    "isDiscovering" : true
+  },
+  "settings" : {
+    "canRestart" : true,
+    "canUseAutomatic" : false,
+    "inUse" : "/canned/adb\n37.0.0-14910828"
+  },
+  "texts" : {
+    "adbNotFound" : "not found",
+    "adbSettingsHelp" : "You can pick the adb file, or the Android SDK or platform-tools folder. Automatic detection tries your shell's PATH, then ANDROID_HOME, ~/Library/Android/sdk and Homebrew. Use the same adb as your terminal: two different adb versions keep restarting each other's server.",
+    "appName" : "ADBeam",
+    "apply" : "Apply",
+    "battery" : "Battery",
+    "browse" : "Browse…",
+    "chooseAdb" : "Choose adb…",
+    "chooseAdbTitle" : "Choose adb",
+    "close" : "Close",
+    "codePlaceholder" : "6-digit code",
+    "codeShort" : "Code",
+    "codeSteps" : [
+      [
+        {
+          "bold" : false,
+          "text" : "On the phone: "
+        },
+        {
+          "bold" : true,
+          "text" : "Developer options › Wireless debugging"
+        }
+      ],
+      [
+        {
+          "bold" : false,
+          "text" : "Tap "
+        },
+        {
+          "bold" : true,
+          "text" : "Pair device with pairing code"
+        }
+      ],
+      [
+        {
+          "bold" : false,
+          "text" : "Pick the phone below and type the 6-digit code"
+        }
+      ]
+    ],
+    "codeTab" : "Pairing code",
+    "connectedTitle" : "Connected",
+    "copyPayload" : "Copy pairing payload",
+    "credit" : "Made in Ukraine 🇺🇦 Artur Matsehor 2026",
+    "creditAfterFlag" : " Artur Matsehor 2026",
+    "creditBeforeFlag" : "Made in Ukraine",
+    "detectAutomatically" : "Detect automatically",
+    "inUse" : "In use",
+    "log" : "Log",
+    "manualAddressPlaceholder" : "IP:port from the pairing dialog",
+    "manualPairing" : "Phone not listed? Pair by address",
+    "nearbyTitle" : "Nearby",
+    "newCode" : "New code",
+    "noNearby" : "No other phones with Wireless debugging on.",
+    "noPhones" : "No phones yet",
+    "noPhonesHint" : "Pair one on the left, or plug one in with USB debugging on.",
+    "notScanning" : "Not scanning for phones.",
+    "pair" : "Pair",
+    "pairAnother" : "Pair another device",
+    "pairHelp" : "Enter the 6-digit code the phone shows",
+    "pairTitle" : "Pair a new phone",
+    "qrSteps" : [
+      [
+        {
+          "bold" : false,
+          "text" : "On the phone: "
+        },
+        {
+          "bold" : true,
+          "text" : "Developer options › Wireless debugging"
+        }
+      ],
+      [
+        {
+          "bold" : false,
+          "text" : "Tap "
+        },
+        {
+          "bold" : true,
+          "text" : "Pair device with QR code"
+        },
+        {
+          "bold" : false,
+          "text" : " and scan this code"
+        }
+      ]
+    ],
+    "qrTab" : "QR code",
+    "readingDetails" : "Reading details…",
+    "restartAdbServer" : "Restart adb server",
+    "scanForPhones" : "Scan for phones",
+    "scanForPhonesHelp" : "Scan the network for phones to pair or connect, all the time. Off: only when you ask, for a few minutes. The Connected list stays live either way.",
+    "scanNow" : "Scan now",
+    "scanNowHelp" : "Scans for phones ready to pair for 3 minutes.",
+    "scanningForPairing" : "Scanning for phones ready to pair…",
+    "serial" : "Serial",
+    "settings" : "Settings",
+    "showQrCode" : "Show QR code",
+    "showQrCodeHelp" : "Shows the code and scans for phones for 3 minutes.",
+    "stopScanning" : "Stop scanning",
+    "system" : "System",
+    "useThisAdb" : "Use this adb",
+    "waitingForScan" : "Waiting for a phone to scan…"
+  }
+}

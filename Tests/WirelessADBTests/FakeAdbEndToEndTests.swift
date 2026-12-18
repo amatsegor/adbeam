@@ -2,6 +2,9 @@ import ADBSimulator
 import Foundation
 import Testing
 @testable import WirelessADBCore
+#if os(Windows)
+import WinSDK
+#endif
 
 /// Runs the whole app logic through real processes: PairingModel → ProcessADB → the `fake-adb` binary,
 /// which shares its simulated world with the test through a state file.
@@ -15,7 +18,11 @@ final class FakeAdbEndToEndTests {
         let state = FileManager.default.temporaryDirectory.appendingPathComponent("fake-adb-\(UUID().uuidString)/state.json")
         store = SimulationStore(url: state)
         // fake-adb finds the state file through this variable; the tests run fake-adb as a child process.
+        #if os(Windows)
+        _ = SetEnvironmentVariableW(Array("FAKE_ADB_STATE".utf16) + [0], Array(state.nativePath.utf16) + [0])
+        #else
         setenv("FAKE_ADB_STATE", state.path, 1)
+        #endif
         adb = ProcessADB(path: FakeAdbBinary.path!)
         try store.withSimulation { $0.autoConnectDelay = 0.1 }
     }
@@ -69,8 +76,14 @@ enum FakeAdbBinary {
     static let path: String? = {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let build = root.appendingPathComponent(".build")
+        #if os(Windows)
+        return ["debug/fake-adb.exe", "aarch64-unknown-windows-msvc/debug/fake-adb.exe", "x86_64-unknown-windows-msvc/debug/fake-adb.exe"]
+            .map { build.appendingPathComponent($0).nativePath }
+            .first { FileManager.default.fileExists(atPath: $0) }
+        #else
         let candidates = ["out/Products/Debug/fake-adb", "debug/fake-adb", "arm64-apple-macosx/debug/fake-adb", "x86_64-apple-macosx/debug/fake-adb"]
             .map { build.appendingPathComponent($0).path }
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+        #endif
     }()
 }

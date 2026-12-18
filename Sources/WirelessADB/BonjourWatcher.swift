@@ -1,11 +1,12 @@
 import dnssd
 import Foundation
 import Network
+import WirelessADBCore
 
 /// Watches what macOS itself sees over Bonjour, so we can tell when the adb server is blind to the network.
 @MainActor
 final class BonjourWatcher {
-    static let serviceTypes = ["_adb-tls-pairing._tcp", "_adb-tls-connect._tcp"]
+    static let serviceTypes = [MdnsService.Kind.pairing, .connect].map(\.rawValue)
 
     private var browsers: [NWBrowser] = []
     private var namesByType: [String: Set<String>] = [:]

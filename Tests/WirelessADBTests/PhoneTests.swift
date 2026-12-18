@@ -177,7 +177,7 @@ struct PhoneModelTests {
         let adb = SimulatedADB()
         let model = PairingModel(
             timing: .init(pollInterval: .milliseconds(10), connectCheckInterval: .milliseconds(20),
-                          checksBeforeManualConnect: 5, connectChecks: 15, pairTimeout: 5, deviceInfoMaxAge: 0.05),
+                          checksBeforeManualConnect: 5, connectChecks: 15, pairTimeout: 5, deviceInfoMaxAge: 1),
             defaults: .isolated(), makeRunner: { _ in adb })
         await model.setUp()
         try await adb.act { sim in
@@ -191,7 +191,7 @@ struct PhoneModelTests {
         await model.refresh()
         #expect(model.phones.first?.info?.batteryLevel == 50) // not asked again yet
 
-        try await Task.sleep(for: .milliseconds(80))
+        try await Task.sleep(for: .milliseconds(1100))
         await model.refresh()
         #expect(model.phones.first?.info?.batteryLevel == 49)
     }

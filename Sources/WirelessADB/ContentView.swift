@@ -8,35 +8,23 @@ struct ContentView: View {
     @Environment(PairingModel.self) private var model
     @State private var mode: Mode = .qr
 
-    enum Mode: String, CaseIterable, Identifiable {
-        case qr = "QR code"
-        case code = "Pairing code"
+    enum Mode: CaseIterable, Identifiable {
+        case qr, code
         var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .qr: Wording.qrTab
+            case .code: Wording.codeTab
+            }
+        }
     }
 
     var body: some View {
         VStack(spacing: 12) {
-            if let problem = model.adbProblem {
-                Banner(text: problem, systemImage: "exclamationmark.triangle.fill",
-                       actionTitle: "Choose adb…") { AdbPicker.choose(for: model) }
-            } else if model.adbPath == nil {
-                Banner(text: "adb wasn't found. Install Android platform-tools (brew install android-platform-tools) — the app picks it up by itself — or point it at an adb you already have.",
-                       systemImage: "exclamationmark.triangle.fill",
-                       actionTitle: "Choose adb…") { AdbPicker.choose(for: model) }
-            } else if model.appLocalNetworkDenied {
-                Banner(text: "macOS doesn't let Wireless ADB use your local network, so neither it nor the adb server it starts can reach phones. Turn Wireless ADB on in Privacy & Security › Local Network (if it's already on, remove it with − and reopen the app).",
-                       systemImage: "network.slash",
-                       actionTitle: "Open Settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!)
-                }
-            } else if model.networkBlocked {
-                Banner(text: "macOS is blocking the adb server from your local network (Local Network privacy), so it can't see or reach phones. Restart it from this app, and click Allow if macOS asks.",
-                       systemImage: "network.slash",
-                       actionTitle: "Restart adb server") { model.restartAdbServer() }
-            } else if let problem = model.mdnsProblem {
-                Banner(text: problem, systemImage: "exclamationmark.triangle.fill")
+            if let banner = model.banner {
+                BannerView(banner: banner) { run($0) }
             }
-
 
             HStack(alignment: .top, spacing: 14) {
                 // Pairing on the left, phones on the right: room for many phones at once.
@@ -46,7 +34,7 @@ struct ContentView: View {
                     DevicesView()
                     NearbyView {
                         mode = .code
-                        model.selectedPairingService = $0.id
+                        model.selectPairingService($0.id)
                     }
                 }
                 .frame(minWidth: 400, maxWidth: .infinity)
@@ -59,6 +47,17 @@ struct ContentView: View {
         .frame(minWidth: 862, minHeight: 560, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
     }
+
+    private func run(_ action: WirelessADBCore.Banner.Action) {
+        switch action {
+        case .chooseAdb:
+            AdbPicker.choose(for: model)
+        case .restartAdbServer:
+            model.restartAdbServer()
+        case .openLocalNetworkSettings:
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!)
+        }
+    }
 }
 
 struct PairingCard: View {
@@ -66,18 +65,18 @@ struct PairingCard: View {
     @Binding var mode: ContentView.Mode
 
     var body: some View {
-        Card("Pair a new phone") {
+        Card(Wording.pairTitle) {
             Toggle(isOn: Binding(get: { model.alwaysDiscover }, set: { model.alwaysDiscover = $0 })) {
-                Text("Scan for phones")
+                Text(Wording.scanForPhones)
                     .font(.body.weight(.medium))
             }
             .toggleStyle(.switch)
             .controlSize(.small)
             .fixedSize()
-            .help("Scan the network for phones to pair or connect, all the time. Off: only when you ask, for a few minutes. The Connected list stays live either way.")
+            .help(Wording.scanForPhonesHelp)
         } content: {
-            Picker("Pairing method", selection: $mode) {
-                ForEach(ContentView.Mode.allCases) { Text($0.rawValue).tag($0) }
+            Picker(Wording.pairingMethod, selection: $mode) {
+                ForEach(ContentView.Mode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -100,20 +99,21 @@ struct QRPairingView: View {
     @Environment(PairingModel.self) private var model
 
     var body: some View {
+        let qr = ViewState.Qr(model)
         VStack(spacing: 14) {
             ZStack {
-                QRCodeImage(payload: model.qrPayload)
-                    .opacity(model.qrPhase == .waiting ? 1 : 0.15)
-                    .blur(radius: paused ? 10 : 0)
-                if model.qrPhase != .waiting {
-                    PhaseBadge(phase: model.qrPhase)
+                QRCodeImage(payload: qr.payload)
+                    .opacity(qr.look == .busy ? 0.15 : 1)
+                    .blur(radius: model.isDiscovering ? 0 : 10)
+                if qr.badge != .none {
+                    PhaseBadge(indicator: qr.badge)
                         .padding(.horizontal, 20)
-                } else if paused {
+                } else if qr.showButton {
                     // Nothing would notice a scan now, so don't offer the code until we watch for one.
-                    Button("Show QR code") { model.discoverForPairing() }
+                    Button(Wording.showQrCode) { model.discoverForPairing() }
                         .controlSize(.large)
                         .buttonStyle(.borderedProminent)
-                        .help("Shows the code and scans for phones for \(PairingModel.discoveryLength.components.seconds / 60) minutes.")
+                        .help(Wording.showQrCodeHelp)
                 }
             }
             .padding(14)
@@ -123,37 +123,30 @@ struct QRPairingView: View {
             .frame(minWidth: 200, maxWidth: 340, minHeight: 200, maxHeight: .infinity)
             .contextMenu {
                 // Handy with `fake-adb sim scan '<payload>'` when testing without a phone.
-                Button("Copy pairing payload") {
+                Button(Wording.copyPayload) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(model.qrPayload, forType: .string)
                 }
             }
 
             HStack(spacing: 8) {
-                if paused && model.qrPhase == .waiting {
-                    Text("Not scanning for phones.").foregroundStyle(.secondary)
-                } else {
-                    PhaseLine(phase: model.qrPhase, waitingText: "Waiting for a phone to scan…")
+                if let status = qr.status {
+                    PhaseLine(status)
                 }
-                if !model.qrPhase.isBusy && model.qrPhase != .waiting {
-                    Button("Pair another device") { model.newQrSession() }
-                } else if model.qrPhase == .waiting && !paused {
-                    Button("New code") { model.newQrSession() }
+                if qr.showPairAnother {
+                    Button(Wording.pairAnother) { model.newQrSession() }
+                } else if qr.showNewCode {
+                    Button(Wording.newCode) { model.newQrSession() }
                         .buttonStyle(.link)
                     StopWatchingButton()
                 }
             }
             .font(.callout)
 
-            Steps([
-                "On the phone: **Developer options › Wireless debugging**",
-                "Tap **Pair device with QR code** and scan this code",
-            ])
+            Steps(Wording.qrSteps)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-
-    private var paused: Bool { !model.isDiscovering }
 }
 
 /// Shown while "Scan for phones" is off but the app scans for a few minutes on request.
@@ -161,8 +154,8 @@ struct StopWatchingButton: View {
     @Environment(PairingModel.self) private var model
 
     var body: some View {
-        if !model.alwaysDiscover && model.discoveryEnds != nil {
-            Button("Stop scanning") { model.stopDiscovering() }
+        if model.canStopScanning {
+            Button(Wording.stopScanning) { model.stopDiscovering() }
                 .buttonStyle(.link)
         }
     }
@@ -202,40 +195,38 @@ struct CodePairingView: View {
     @State private var showManual = false
 
     var body: some View {
+        let state = ViewState.Code(model)
         VStack(alignment: .leading, spacing: 12) {
-            Steps([
-                "On the phone: **Developer options › Wireless debugging**",
-                "Tap **Pair device with pairing code**",
-                "Pick the phone below and type the 6-digit code",
-            ])
+            Steps(Wording.codeSteps)
 
             List(selection: Binding(get: { model.selectedPairingService },
-                                    set: { model.selectedPairingService = $0 })) {
-                if model.pairingServices.isEmpty {
+                                    set: { model.selectPairingService($0) })) {
+                if let empty = state.empty {
                     HStack(spacing: 8) {
-                        if model.isDiscovering {
+                        switch empty {
+                        case .scanning:
                             ProgressView().controlSize(.small)
-                            Text("Scanning for phones ready to pair…").foregroundStyle(.secondary)
+                            Text(Wording.scanningForPairing).foregroundStyle(.secondary)
                             StopWatchingButton()
-                        } else {
-                            Text("Not scanning for phones.").foregroundStyle(.secondary)
-                            Button("Scan now") { model.discoverForPairing() }
-                                .help("Scans for phones ready to pair for \(PairingModel.discoveryLength.components.seconds / 60) minutes.")
+                        case .notScanning:
+                            Text(Wording.notScanning).foregroundStyle(.secondary)
+                            Button(Wording.scanNow) { model.discoverForPairing() }
+                                .help(Wording.scanNowHelp)
                         }
                     }
                     .selectionDisabled()
                 }
-                ForEach(model.pairingServices) { svc in
+                ForEach(state.services, id: \.id) { svc in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(svc.deviceSerialHint ?? svc.name)
+                                Text(svc.name)
                                 Text(svc.address).font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        if model.selectedPairingService == svc.id {
-                            codeEntry(for: svc)
+                        if svc.selected {
+                            codeEntry(for: svc.id, state: state)
                         }
                     }
                     .padding(.vertical, 3)
@@ -245,30 +236,27 @@ struct CodePairingView: View {
             .listStyle(.bordered(alternatesRowBackgrounds: false))
             .frame(minHeight: 140, maxHeight: .infinity)
 
-            .onChange(of: model.selectedPairingService) { _, _ in
-                code = ""
-                if !model.codePhase.isBusy { model.resetCodeFlow() }
-            }
+            // The model resets the flow on a new selection (`selectPairingService`); the code box is ours.
+            .onChange(of: model.selectedPairingService) { _, _ in code = "" }
 
             // The phone closes its pairing dialog once paired, taking its row (and the status in it) along:
             // keep saying what's happening until it's connected.
-            if let target = model.codeTarget, target != PairingModel.manualTarget,
-               !model.pairingServices.contains(where: { $0.id == target }), model.codePhase != .idle {
-                PhaseLine(phase: model.codePhase, waitingText: "")
+            if let line = state.detachedPhase {
+                PhaseLine(line)
             }
 
-            DisclosureGroup("Phone not listed? Pair by address", isExpanded: $showManual) {
+            DisclosureGroup(Wording.manualPairing, isExpanded: $showManual) {
                 HStack {
-                    TextField("IP:port from the pairing dialog", text: $manualAddress)
-                    TextField("Code", text: $manualCode)
+                    TextField(Wording.manualAddressPlaceholder, text: $manualAddress)
+                    TextField(Wording.codeShort, text: $manualCode)
                         .frame(width: 80)
-                        .onChange(of: manualCode) { _, v in manualCode = String(v.filter(\.isNumber).prefix(6)) }
-                    Button("Pair") { model.pairManually(address: manualAddress, code: manualCode) }
-                        .disabled(manualCode.count != 6 || manualAddress.isEmpty || model.codePhase.isBusy)
+                        .onChange(of: manualCode) { _, v in manualCode = Wording.pairingCode(v) }
+                    Button(Wording.pair) { model.pairManually(address: manualAddress, code: manualCode) }
+                        .disabled(manualCode.count != state.codeLength || manualAddress.isEmpty || state.busy)
                 }
                 .padding(.top, 6)
-                if model.codeTarget == PairingModel.manualTarget {
-                    PhaseLine(phase: model.codePhase, waitingText: "")
+                if let line = state.manualPhase {
+                    PhaseLine(line)
                         .padding(.top, 4)
                 }
             }
@@ -277,21 +265,26 @@ struct CodePairingView: View {
     }
 
     @ViewBuilder
-    private func codeEntry(for svc: MdnsService) -> some View {
+    private func codeEntry(for id: String, state: ViewState.Code) -> some View {
         HStack {
-            TextField("6-digit code", text: $code)
+            TextField(Wording.codePlaceholder, text: $code)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.title3, design: .monospaced))
                 .frame(width: 140)
-                .onChange(of: code) { _, v in code = String(v.filter(\.isNumber).prefix(6)) }
-                .onSubmit { if code.count == 6 { model.pair(service: svc, code: code) } }
-            Button("Pair") { model.pair(service: svc, code: code) }
+                .onChange(of: code) { _, v in code = Wording.pairingCode(v) }
+                .onSubmit { if code.count == state.codeLength { pair(id) } }
+            Button(Wording.pair) { pair(id) }
                 .keyboardShortcut(.defaultAction)
-                .disabled(code.count != 6 || model.codePhase.isBusy)
+                .disabled(code.count != state.codeLength || state.busy)
         }
-        if model.codeTarget == svc.id {
-            PhaseLine(phase: model.codePhase, waitingText: "")
+        if let line = state.selectedPhase {
+            PhaseLine(line)
         }
+    }
+
+    private func pair(_ id: String) {
+        guard let service = model.pairingServices.first(where: { $0.id == id }) else { return }
+        model.pair(service: service, code: code)
     }
 }
 
@@ -301,7 +294,7 @@ struct DevicesView: View {
     @Environment(PairingModel.self) private var model
 
     var body: some View {
-        Card("Connected") {
+        Card(Wording.connectedTitle) {
             if !model.phones.isEmpty {
                 CountPill(count: model.phones.count)
             }
@@ -311,10 +304,10 @@ struct DevicesView: View {
                     Image(systemName: "iphone.gen3")
                         .font(.system(size: 34, weight: .light))
                         .foregroundStyle(.tertiary)
-                    Text("No phones yet")
+                    Text(Wording.noPhones)
                         .font(.headline)
                         .foregroundStyle(.secondary)
-                    Text("Pair one on the left, or plug one in with USB debugging on.")
+                    Text(Wording.noPhonesHint)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -341,20 +334,20 @@ struct NearbyView: View {
     let onPair: (MdnsService) -> Void
 
     var body: some View {
-        Card("Nearby", fills: false) {
+        Card(Wording.nearbyTitle, fills: false) {
             if !model.nearby.isEmpty {
                 CountPill(count: model.nearby.count)
             }
         } content: {
             if !model.isDiscovering {
                 HStack(spacing: 8) {
-                    Text("Not scanning for phones.").foregroundStyle(.secondary)
-                    Button("Scan now") { model.discoverForPairing() }
+                    Text(Wording.notScanning).foregroundStyle(.secondary)
+                    Button(Wording.scanNow) { model.discoverForPairing() }
                         .controlSize(.small)
                 }
                 .font(.callout)
             } else if model.nearby.isEmpty {
-                Text("No other phones with Wireless debugging on.")
+                Text(Wording.noNearby)
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
@@ -383,24 +376,24 @@ struct NearbyRow: View {
                         .fill(Color.secondary.opacity(0.12)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(phone.name).font(.body.weight(.semibold))
-                    Text("\(phone.service.address) · \(what)")
+                    Text(phone.subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 switch phone.kind {
                 case .waitingToPair:
-                    Button("Pair…") { onPair(phone.service) }
+                    Button(phone.actionTitle) { onPair(phone.service) }
                         .controlSize(.small)
-                        .help("Enter the 6-digit code the phone shows")
+                        .help(phone.actionHelp)
                 case .readyToConnect:
                     if status?.isBusy == true {
                         ProgressView().controlSize(.small)
                     }
-                    Button(phone.onUsb ? "Connect Wi-Fi" : "Connect") { model.connect(phone) }
+                    Button(phone.actionTitle) { model.connect(phone) }
                         .controlSize(.small)
                         .disabled(status?.isBusy == true)
-                        .help("adb connect \(phone.service.address)")
+                        .help(phone.actionHelp)
                 }
             }
             if case .failed(let message) = status {
@@ -415,13 +408,6 @@ struct NearbyRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.inset))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.stroke))
-    }
-
-    private var what: String {
-        switch phone.kind {
-        case .waitingToPair: "waiting to pair"
-        case .readyToConnect: phone.onUsb ? "on USB, not on Wi-Fi" : "ready to connect"
-        }
     }
 }
 
@@ -442,16 +428,14 @@ struct PhoneRow: View {
                     Text(phone.name).font(.title3.weight(.semibold))
                     Spacer()
                     StatusDot(status)
-                    if phone.wifiTransports.contains(where: { $0.device.isOnline || $0.device.state == "offline" }) {
-                        Button(phone.transports.contains { $0.link == .usb } ? "Disconnect Wi-Fi" : "Disconnect") {
-                            model.disconnect(phone)
-                        }
-                        .controlSize(.small)
-                        .help("adb disconnect \(phone.wifiTransports.map(\.device.serial).joined(separator: " "))")
+                    if let title = phone.disconnectTitle {
+                        Button(title) { model.disconnect(phone) }
+                            .controlSize(.small)
+                            .help(phone.disconnectHelp)
                     }
                 }
                 details
-                ForEach(problems, id: \.self) { problem in
+                ForEach(phone.problems, id: \.self) { problem in
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.orange)
@@ -466,48 +450,47 @@ struct PhoneRow: View {
     }
 
     private var status: (text: String, color: Color) {
-        if phone.isOnline { return ("online", .green) }
-        if phone.transports.contains(where: { $0.device.state == "unauthorized" }) { return ("unauthorized", .orange) }
-        return (phone.transports.first?.device.state ?? "offline", .orange)
+        let status = phone.status
+        return (status.text, status.health == .online ? .green : .orange)
     }
 
     /// One fact per line, labels in a column: Android, Battery, Serial, Connection.
     private var details: some View {
         let info = phone.info
         return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 5) {
-            if let version = info?.androidVersion {
+            if let system = phone.systemDescription {
                 GridRow {
-                    label("System")
-                    Chip(text: "Android \(version)" + (info?.apiLevel.map { " · API \($0)" } ?? ""))
+                    label(Wording.system)
+                    Chip(text: system)
                 }
             }
-            if let battery = info?.batteryDescription, let level = info?.batteryLevel {
+            if let battery = info?.batteryDescription, let level = info?.batteryLevel, let state = info?.batteryState {
                 GridRow {
-                    label("Battery")
+                    label(Wording.battery)
                     Label {
                         Text(battery)
                     } icon: {
-                        Image(systemName: Self.batterySymbol(level: level, charging: info?.isCharging == true))
-                            .foregroundStyle(Self.batteryColor(level: level, charging: info?.isCharging == true))
+                        Image(systemName: Self.batterySymbol(level: level, charging: state == .charging))
+                            .foregroundStyle(Self.batteryColor(state))
                     }
                 }
             }
             if let serial = phone.serialNumber {
                 GridRow {
-                    label("Serial")
+                    label(Wording.serial)
                     Text(serial).fontDesign(.monospaced)
                 }
             }
             GridRow {
-                label(phone.transports.count > 1 ? "Connections" : "Connection")
+                label(phone.connectionsLabel)
                 HStack(spacing: 6) {
                     ForEach(phone.transports) { TransportChip(transport: $0) }
                 }
             }
-            if info == nil && phone.isOnline {
+            if phone.isReadingDetails {
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)
-                    Text("Reading details…").foregroundStyle(.tertiary)
+                    Text(Wording.readingDetails).foregroundStyle(.tertiary)
                 }
             }
         }
@@ -523,27 +506,13 @@ struct PhoneRow: View {
             .gridColumnAlignment(.leading)
     }
 
-    static func batteryColor(level: Int, charging: Bool) -> Color {
-        if charging { return .green }
-        if level <= 15 { return .red }
-        if level <= 30 { return .orange }
-        return .secondary
-    }
-
-    /// Plain-language hints for transports that aren't usable.
-    private var problems: [String] {
-        var out: [String] = []
-        let states = Set(phone.transports.map(\.device.state))
-        if states.contains("unauthorized") {
-            out.append("Unlock the phone and allow USB debugging for this Mac when it asks.")
+    static func batteryColor(_ state: DeviceInfo.BatteryState) -> Color {
+        switch state {
+        case .charging: .green
+        case .critical: .red
+        case .low: .orange
+        case .normal: .secondary
         }
-        if states.contains("offline") && !phone.isOnline {
-            out.append("adb lost this phone. Toggle Wireless debugging off and on, or disconnect to clear it.")
-        }
-        if states.contains("no") || states.contains("no permissions") {
-            out.append("adb isn't allowed to talk to this phone over USB.")
-        }
-        return out
     }
 
     static func batterySymbol(level: Int, charging: Bool) -> String {
@@ -586,16 +555,9 @@ struct TransportChip: View {
     let transport: Phone.Transport
 
     var body: some View {
-        Chip(text: text, systemImage: transport.link == .usb ? "cable.connector" : "wifi",
+        Chip(text: transport.label, systemImage: transport.link == .usb ? "cable.connector" : "wifi",
              tint: transport.device.isOnline ? nil : .orange)
             .help(transport.device.serial)
-    }
-
-    private var text: String {
-        var parts = [transport.link.rawValue]
-        if let address = transport.address { parts.append(address) }
-        if !transport.device.isOnline { parts.append(transport.device.state) }
-        return parts.joined(separator: " · ")
     }
 }
 
@@ -604,24 +566,23 @@ struct FooterView: View {
     @State private var showLog = false
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text(model.adbPath.map { "adb \(model.adbVersion) · \($0)" } ?? "adb not found")
+                Text(model.adbSummary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(model.adbPath ?? "")
                 Spacer()
-                Button("Log") { showLog.toggle() }
+                Button(Wording.log) { showLog.toggle() }
                     .buttonStyle(.link)
                     .font(.caption)
                     .popover(isPresented: $showLog) { LogView() }
             }
-            Text("Made in Ukraine 🇺🇦. Artur Matsehor 2026")
+            Text(Wording.credit)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 10)
@@ -645,26 +606,40 @@ struct LogView: View {
 
 // MARK: - Small pieces
 
-struct Banner: View {
-    let text: String
-    let systemImage: String
-    var actionTitle: String?
-    var action: (() -> Void)?
+/// The core's banner (`PairingModel.banner`), drawn the Mac way.
+struct BannerView: View {
+    let banner: WirelessADBCore.Banner
+    let perform: (WirelessADBCore.Banner.Action) -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Label(text, systemImage: systemImage)
+            Label(banner.message, systemImage: systemImage)
                 .fixedSize(horizontal: false, vertical: true)
-            if let actionTitle, let action {
+            if let action = banner.action {
                 Spacer(minLength: 0)
-                Button(actionTitle, action: action)
+                Button(action.title) { perform(action) }
             }
         }
         .font(.callout)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.14)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.14)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity(0.35)))
+    }
+
+    /// Network trouble gets the crossed-out network; anything else the warning triangle.
+    private var systemImage: String {
+        switch banner.action {
+        case .openLocalNetworkSettings, .restartAdbServer: "network.slash"
+        case .chooseAdb, nil: "exclamationmark.triangle.fill"
+        }
+    }
+
+    /// The Mac draws both severities in orange, as it always has.
+    private var tint: Color {
+        switch banner.severity {
+        case .warning, .info: .orange
+        }
     }
 }
 
@@ -748,11 +723,19 @@ struct StatusDot: View {
     }
 }
 
-/// Numbered instructions, like on a setup card.
+/// Numbered instructions, like on a setup card. Each step's `**…**` is drawn bold (`Wording.stepRuns`).
 struct Steps: View {
-    let steps: [LocalizedStringKey]
+    let steps: [AttributedString]
 
-    init(_ steps: [LocalizedStringKey]) { self.steps = steps }
+    init(_ steps: [String]) { self.steps = steps.map(Self.styled) }
+
+    private static func styled(_ step: String) -> AttributedString {
+        Wording.stepRuns(step).reduce(into: AttributedString()) { text, run in
+            var piece = AttributedString(run.text)
+            if run.bold { piece.inlinePresentationIntent = .stronglyEmphasized }
+            text += piece
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -774,49 +757,61 @@ struct Steps: View {
     }
 }
 
+/// A phase's status line (`ViewState.PhaseLine`): its indicator, then its text.
 struct PhaseLine: View {
-    let phase: PairingModel.Phase
-    let waitingText: String
+    let line: ViewState.PhaseLine
+
+    init(_ line: ViewState.PhaseLine) { self.line = line }
 
     var body: some View {
         HStack(spacing: 6) {
-            switch phase {
-            case .idle:
+            switch line.indicator {
+            case .none:
                 EmptyView()
-            case .waiting:
+            case .progress:
                 ProgressView().controlSize(.small)
-                Text(waitingText).foregroundStyle(.secondary)
-            case .pairing(let address):
-                ProgressView().controlSize(.small)
-                Text("Pairing with \(address)…")
-            case .connecting(let host):
-                ProgressView().controlSize(.small)
-                Text("Paired. Connecting to \(host)…")
-            case .done(let message):
+            case .success:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(message).fixedSize(horizontal: false, vertical: true)
-            case .failed(let message):
+            case .failure:
                 Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                Text(message).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
+            text
         }
         .font(.callout)
+    }
+
+    /// Waiting is dimmed, results wrap, failures can be copied.
+    private var text: some View {
+        Text(line.text)
+            .applying(line.secondary) { $0.foregroundStyle(.secondary) }
+            .applying(line.indicator == .success || line.indicator == .failure) {
+                $0.fixedSize(horizontal: false, vertical: true)
+            }
+            .applying(line.selectable) { $0.textSelection(.enabled) }
+    }
+}
+
+extension View {
+    /// `transform` applied only when `condition` holds.
+    @ViewBuilder
+    func applying<Result: View>(_ condition: Bool, _ transform: (Self) -> Result) -> some View {
+        if condition { transform(self) } else { self }
     }
 }
 
 struct PhaseBadge: View {
-    let phase: PairingModel.Phase
+    let indicator: ViewState.Indicator
 
     var body: some View {
         VStack(spacing: 10) {
-            switch phase {
-            case .pairing, .connecting:
+            switch indicator {
+            case .progress:
                 ProgressView()
-            case .done:
+            case .success:
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 48)).foregroundStyle(.green)
-            case .failed:
+            case .failure:
                 Image(systemName: "xmark.octagon.fill").font(.system(size: 48)).foregroundStyle(.red)
-            default:
+            case .none:
                 EmptyView()
             }
         }
@@ -832,15 +827,15 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("adb") {
-                LabeledContent("In use") {
-                    Text(model.adbPath.map { "\($0)\n\(model.adbVersion)" } ?? "not found")
+                LabeledContent(Wording.inUse) {
+                    Text(model.adbInUse)
                         .multilineTextAlignment(.trailing)
                         .textSelection(.enabled)
                 }
                 HStack {
-                    TextField("Use this adb", text: $draft, prompt: Text("Detect automatically"))
+                    TextField(Wording.useThisAdb, text: $draft, prompt: Text(Wording.detectAutomatically))
                         .onSubmit { model.useAdb(at: draft) }
-                    Button("Choose…") {
+                    Button(Wording.browse) {
                         if let path = AdbPicker.choose(for: model) { draft = path }
                     }
                 }
@@ -851,18 +846,18 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
-                    Button("Apply") { model.useAdb(at: draft) }
+                    Button(Wording.apply) { model.useAdb(at: draft) }
                         .disabled(draft == (model.customAdbPath ?? ""))
-                    Button("Detect automatically") {
+                    Button(Wording.detectAutomatically) {
                         draft = ""
                         model.useAutomaticAdb()
                     }
                     .disabled(model.customAdbPath == nil)
                     Spacer()
-                    Button("Restart adb server") { model.restartAdbServer() }
+                    Button(Wording.restartAdbServer) { model.restartAdbServer() }
                         .disabled(model.adbPath == nil)
                 }
-                Text("You can pick the adb file, or the Android SDK or platform-tools folder. Automatic detection tries your shell's PATH, then ANDROID_HOME, ~/Library/Android/sdk and Homebrew. Use the same adb as your terminal: two different adb versions keep restarting each other's server.")
+                Text(Wording.adbSettingsHelp)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -881,9 +876,9 @@ enum AdbPicker {
     @discardableResult
     static func choose(for model: PairingModel) -> String? {
         let panel = NSOpenPanel()
-        panel.title = "Choose adb"
-        panel.message = "Choose the adb program, or the Android SDK or platform-tools folder."
-        panel.prompt = "Use"
+        panel.title = Wording.chooseAdbTitle
+        panel.message = Wording.chooseAdbMessage
+        panel.prompt = Wording.chooseAdbAccept
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
