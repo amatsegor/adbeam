@@ -1,0 +1,160 @@
+<UserControl
+    x:Class="ADBeam.PairingCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ADBeam">
+    <!-- "Pair a new phone": scan toggle, QR code / Pairing code tabs. Every text comes from ViewState.texts. -->
+    <Border Style="{StaticResource CardStyle}">
+        <Grid RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid MinHeight="32" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TitleText" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <StackPanel x:Name="ScanAccessory" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"
+                            VerticalAlignment="Center">
+                    <TextBlock x:Name="ScanLabel" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <ToggleSwitch x:Name="ScanToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnScanToggled" />
+                </StackPanel>
+            </Grid>
+
+            <SelectorBar x:Name="Tabs" Grid.Row="1" SelectionChanged="OnTabChanged">
+                <SelectorBarItem x:Name="QrTabItem" IsSelected="True" />
+                <SelectorBarItem x:Name="CodeTabItem" />
+            </SelectorBar>
+
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+                    <!-- QR code -->
+                    <StackPanel x:Name="QrPanel" Spacing="14">
+                        <!-- White in dark mode too, or phones can't read the code; light theme inside for the badges. -->
+                        <Border x:Name="QrBox" RequestedTheme="Light" Background="White" BorderThickness="1"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" CornerRadius="8" Padding="6"
+                                HorizontalAlignment="Center">
+                            <Border.ContextFlyout>
+                                <!-- Handy with `fake-adb sim scan '<payload>'` when testing without a phone. -->
+                                <MenuFlyout>
+                                    <MenuFlyoutItem x:Name="CopyPayloadItem" Click="OnCopyPayload" />
+                                </MenuFlyout>
+                            </Border.ContextFlyout>
+                            <Grid>
+                                <local:QrCodeView x:Name="Qr" />
+                                <ProgressRing x:Name="QrProgress" Width="48" Height="48" IsActive="False" Visibility="Collapsed" />
+                                <FontIcon x:Name="QrSuccess" Glyph="&#xEC61;" FontSize="48" Visibility="Collapsed"
+                                          Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                <FontIcon x:Name="QrFailure" Glyph="&#xEB90;" FontSize="48" Visibility="Collapsed"
+                                          Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                <Button x:Name="ShowQrButton" Style="{StaticResource AccentButtonStyle}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" Click="OnScanNow" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                            <local:PhaseLineView x:Name="QrStatus" VerticalAlignment="Center" />
+                            <Button x:Name="PairAnotherButton" Style="{StaticResource SmallButtonStyle}" Click="OnNewQrCode" />
+                            <HyperlinkButton x:Name="NewCodeLink" VerticalAlignment="Center" Click="OnNewQrCode" />
+                            <HyperlinkButton x:Name="QrStopLink" VerticalAlignment="Center" Click="OnStopScanning" />
+                        </StackPanel>
+
+                        <local:StepsView x:Name="QrSteps" />
+                    </StackPanel>
+
+                    <!-- Pairing code -->
+                    <StackPanel x:Name="CodePanel" Spacing="12" Visibility="Collapsed">
+                        <local:StepsView x:Name="CodeSteps" />
+
+                        <Border MinHeight="140" Padding="6" CornerRadius="8" BorderThickness="1"
+                                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                            <StackPanel Spacing="4">
+                                <StackPanel x:Name="EmptyScanning" Orientation="Horizontal" Spacing="8" Margin="8,6"
+                                            Visibility="Collapsed">
+                                    <ProgressRing x:Name="EmptyRing" Width="16" Height="16" IsActive="False" />
+                                    <TextBlock x:Name="ScanningText" Style="{StaticResource SecondaryTextStyle}" />
+                                    <HyperlinkButton x:Name="CodeStopLink" VerticalAlignment="Center" Click="OnStopScanning" />
+                                </StackPanel>
+                                <StackPanel x:Name="EmptyNotScanning" Orientation="Horizontal" Spacing="8" Margin="8,6"
+                                            Visibility="Collapsed">
+                                    <TextBlock x:Name="CodeNotScanningText" Style="{StaticResource SecondaryTextStyle}" />
+                                    <Button x:Name="CodeScanNowButton" Style="{StaticResource SmallButtonStyle}" Click="OnScanNow" />
+                                </StackPanel>
+
+                                <ItemsRepeater x:Name="ServicesRepeater">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="4" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="local:ServiceItem">
+                                            <StackPanel>
+                                                <Button Style="{x:Bind local:Ui.ServiceRow(IsSelected), Mode=OneWay}"
+                                                        Click="{x:Bind Select}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                                        <FontIcon Glyph="&#xED14;" FontSize="18"
+                                                                  Style="{StaticResource IconSecondaryStyle}" />
+                                                        <StackPanel Spacing="1">
+                                                            <TextBlock Text="{x:Bind Name, Mode=OneWay}"
+                                                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                            <TextBlock Text="{x:Bind Address, Mode=OneWay}" FontSize="12"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Button>
+                                                <!-- The code entry, shown in the selected row. Its text is synced by
+                                                     PairingCard (code.draft), not bound, so the caret survives polls. -->
+                                                <StackPanel Visibility="{x:Bind IsSelected, Mode=OneWay}" Spacing="8"
+                                                            Margin="40,2,8,8">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBox Width="150" FontSize="18" FontFamily="{StaticResource MonoFont}"
+                                                                 InputScope="Number"
+                                                                 PlaceholderText="{x:Bind Placeholder, Mode=OneWay}"
+                                                                 MaxLength="{x:Bind CodeLength, Mode=OneWay}"
+                                                                 TextChanging="{x:Bind OnCodeChanging}"
+                                                                 KeyDown="{x:Bind OnCodeKeyDown}" />
+                                                        <Button Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center"
+                                                                Content="{x:Bind PairText, Mode=OneWay}"
+                                                                ToolTipService.ToolTip="{x:Bind PairHelp, Mode=OneWay}"
+                                                                IsEnabled="{x:Bind CanPair, Mode=OneWay}"
+                                                                Click="{x:Bind Pair}" />
+                                                    </StackPanel>
+                                                    <local:PhaseLineView Line="{x:Bind Phase, Mode=OneWay}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The phone closes its pairing dialog once paired, taking its row along. -->
+                        <local:PhaseLineView x:Name="DetachedPhase" />
+
+                        <Expander x:Name="ManualExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="ManualAddress" TextChanged="OnManualAddressChanged" KeyDown="OnManualKeyDown" />
+                                    <TextBox x:Name="ManualCode" Grid.Column="1" Width="90" FontFamily="{StaticResource MonoFont}"
+                                             InputScope="Number" TextChanging="OnManualCodeChanging" KeyDown="OnManualKeyDown" />
+                                    <Button x:Name="ManualPair" Grid.Column="2" Style="{StaticResource AccentButtonStyle}"
+                                            IsEnabled="False" Click="OnManualPair" />
+                                </Grid>
+                                <local:PhaseLineView x:Name="ManualPhase" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

@@ -1,0 +1,88 @@
+<UserControl
+    x:Class="ADBeam.NearbyCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ADBeam">
+    <!-- "Nearby": ViewState.nearby, phones found on the network that wait to pair or can connect. -->
+    <Border Style="{StaticResource CardStyle}">
+        <Grid RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid MinHeight="32" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TitleText" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <Border x:Name="CountPill" Grid.Column="1" Style="{StaticResource PillStyle}" HorizontalAlignment="Right"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="CountText" Style="{StaticResource PillTextStyle}" />
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <StackPanel x:Name="NotScanning" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <TextBlock x:Name="NotScanningText" FontSize="13" Style="{StaticResource SecondaryTextStyle}" />
+                    <Button x:Name="ScanNowButton" Style="{StaticResource SmallButtonStyle}" Click="OnScanNow" />
+                </StackPanel>
+                <TextBlock x:Name="NoNearbyText" FontSize="13" Style="{StaticResource SecondaryTextStyle}" Visibility="Collapsed" />
+
+                <ScrollViewer x:Name="NearbyScroll" MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                    <ItemsRepeater x:Name="NearbyRepeater">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="8" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="local:NearbyItem">
+                                <Border Style="{StaticResource InnerCardStyle}" Padding="10">
+                                    <StackPanel Spacing="6">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource TileStyle}" Width="30" Height="30">
+                                                <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="16"
+                                                          Style="{StaticResource IconSecondaryStyle}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <ProgressRing Width="16" Height="16" IsActive="{x:Bind Busy, Mode=OneWay}"
+                                                              Visibility="{x:Bind Busy, Mode=OneWay}" />
+                                                <Button Style="{StaticResource SmallButtonStyle}"
+                                                        Content="{x:Bind ActionTitle, Mode=OneWay}"
+                                                        ToolTipService.ToolTip="{x:Bind ActionHelp, Mode=OneWay}"
+                                                        IsEnabled="{x:Bind ActionEnabled, Mode=OneWay}"
+                                                        Click="{x:Bind Act}" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnSpacing="6" Visibility="{x:Bind HasFailure, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Top" Margin="0,2,0,0"
+                                                      Style="{StaticResource IconCautionStyle}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Failure, Mode=OneWay}"
+                                                       Style="{StaticResource WarningTextStyle}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

@@ -1,0 +1,15 @@
+{
+  "originHash" : "3c0ba5028f530b15b768aae0b97e536c65b34076b88ae8173e3d0d609466e786",
+  "pins" : [
+    {
+      "identity" : "swift-qrcode-generator",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/fwcd/swift-qrcode-generator.git",
+      "state" : {
+        "revision" : "2b1980b825f08a81ccc762b0c4d17fcde9d5e953",
+        "version" : "2.0.2"
+      }
+    }
+  ],
+  "version" : 3
+}

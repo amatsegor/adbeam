@@ -14,3 +14,9 @@ build/
 
 # macOS
 .DS_Store
+
+# Windows build output (windows/scripts/build.ps1)
+windows/App/bin/
+windows/App/obj/
+windows/dist/
+windows/.build/

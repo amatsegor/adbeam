@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADBeam for Windows: C# + WinUI 3 over WirelessADBBridge.dll (the Swift core). Built by windows\scripts\build.ps1. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>ADBeam</RootNamespace>
+    <!-- The exe name also decides where Foundation's UserDefaults land (plan §10). -->
+    <AssemblyName>ADBeam</AssemblyName>
+    <Product>ADBeam</Product>
+    <AssemblyTitle>ADBeam</AssemblyTitle>
+    <ApplicationIcon>Assets\ADBeam.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>ARM64</Platforms>
+    <PlatformTarget>ARM64</PlatformTarget>
+    <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <UseWinUI>true</UseWinUI>
+    <!-- Unpackaged and framework-dependent on the installed Windows App Runtime 2 (Microsoft.WindowsAppRuntime.2,
+         2.7.0 or later: winget's Microsoft.WindowsAppRuntime.2 is 2.7.0, and 2.7.2 only updates Windows ML, unused here).
+         The bootstrapper auto-initializer finds it at start; when it's missing, it shows Windows' "this app needs the
+         Windows App Runtime" prompt with a download link (OnNoMatch_ShowUI), then exits. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <!-- Program.cs loads the bridge on the UI thread before Application.Start. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <!-- Release build (build.ps1 -Portable): Native AOT, so ADBeam.exe carries the .NET runtime it uses, compiled in. -->
+  <PropertyGroup Condition="'$(ADBeamPortable)' == 'true'">
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Only the WinUI part of the Windows App SDK (it brings Foundation and InteractiveExperiences), not the
+         metapackage's Windows ML, AI, Widgets, Search and DWriteCore. Runtime declares the framework dependency. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Next to the exe for AppWindow.SetIcon (the exe resource is for Explorer and the taskbar pin). -->
+    <Content Include="Assets\ADBeam.ico" Link="ADBeam.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- WirelessADBBridge.dll and the Swift and VC++ runtime DLLs it imports, staged by build.ps1 (ADBeamNativeDir,
+       by default bin\native\<rid>\). Content, so they land next to ADBeam.exe. -->
+  <PropertyGroup>
+    <ADBeamNativeDir Condition="'$(ADBeamNativeDir)' == ''">$(MSBuildProjectDirectory)\bin\native\$(RuntimeIdentifier)</ADBeamNativeDir>
+    <ADBeamNativeDir>$([MSBuild]::EnsureTrailingSlash('$(ADBeamNativeDir)'))</ADBeamNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(ADBeamNativeDir)*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- dotnet publish of an unpackaged app leaves out ADBeam.pri, which holds the compiled XAML (ms-appx:///…). -->
+  <Target Name="CopyAppPriToPublish" AfterTargets="Publish">
+    <Copy SourceFiles="$(OutDir)$(TargetName).pri" DestinationFolder="$(PublishDir)" Condition="Exists('$(OutDir)$(TargetName).pri')" />
+    <Error Text="$(TargetName).pri not found in $(OutDir)" Condition="!Exists('$(OutDir)$(TargetName).pri')" />
+  </Target>
+</Project>

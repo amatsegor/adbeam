@@ -1,0 +1,22 @@
+<UserControl
+    x:Class="ADBeam.PhaseLineView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+    <!-- ViewState.PhaseLine: indicator (progress / success / failure / none) and its text. -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <ProgressRing x:Name="Ring" Width="16" Height="16" Margin="0,0,8,0" IsActive="False"
+                      Visibility="Collapsed" VerticalAlignment="Center" />
+        <FontIcon x:Name="SuccessIcon" Glyph="&#xEC61;" FontSize="16" Margin="0,0,8,0" Visibility="Collapsed"
+                  VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+        <FontIcon x:Name="FailureIcon" Glyph="&#xEB90;" FontSize="16" Margin="0,0,8,0" Visibility="Collapsed"
+                  VerticalAlignment="Top" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+        <TextBlock x:Name="PrimaryText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <TextBlock x:Name="SecondaryText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+    </Grid>
+</UserControl>

@@ -122,6 +122,34 @@ In the app's Settings, set the adb path to that `fake-adb` and click Apply. Then
 "$FAKE" sim reset
 ```
 
+## Windows
+
+A C# WinUI 3 app (.NET 10, Windows App SDK, unpackaged) over the same Swift core. It reaches the core through the `WirelessADBBridge` dynamic library, whose C ABI (`Sources/WirelessADBBridge/include/wadb.h`) is the same on every OS: ViewState JSON comes out, Action JSON goes in, and the app drains Swift's main queue on the WinUI UI thread.
+
+Requires Windows 11 (tested on ARM64), the Swift 6.4 toolchain for Windows with Visual Studio 2022 Build Tools (VC tools + Windows 11 SDK), the .NET 10 SDK and Android platform-tools (`winget install Google.PlatformTools`). To run, the app needs the **Windows App Runtime 2** (framework package `Microsoft.WindowsAppRuntime.2`), version **2.7.0 or later**: `winget install Microsoft.WindowsAppRuntime.2` (winget has 2.7.0), or the 2.7 installer for your architecture from [Windows App SDK downloads](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) (for example [ARM64](https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-arm64.exe) or [x64](https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe)). Without it, the app shows Windows' "this app needs the Windows App Runtime" prompt with a download link, then exits.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\scripts\build.ps1   # -SwiftConfig release for an optimized bridge
+windows\App\bin\publish\ADBeam.exe
+powershell -ExecutionPolicy Bypass -File windows\scripts\build.ps1 -Portable   # Native AOT zip: windows\dist\ADBeam-<version>-win-arm64.zip
+```
+
+The script builds `WirelessADBBridge.dll` with `swift build`, stages it with the Swift runtime DLLs it imports (found with `dumpbin /dependents`, VC++ runtime included) in `windows\App\bin\native\win-arm64\`, then runs `dotnet publish` on `windows\App\ADBeam.csproj`, which takes them in as content. The app references only the WinUI part of Windows App SDK 2.7.0 (`Microsoft.WindowsAppSDK.WinUI`, plus `Microsoft.WindowsAppSDK.Runtime` for the framework dependency) and uses the installed Windows App Runtime, so none of the Windows App SDK ships with it. The app loads the bridge with `LoadLibraryEx(LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR)`, so the Swift DLLs resolve from the bridge's own folder. The development folder `windows\App\bin\publish\` (self-contained .NET, debug bridge) is about 183 MB.
+
+**Release zip.** `build.ps1 -Portable` builds the bridge in release, compiles the app with Native AOT and writes `windows\dist\ADBeam-<version>-win-arm64.zip` (the version comes from `scripts/build-app.sh`): one `ADBeam\` folder with `ADBeam.exe`, `ADBeam.pri` (the XAML), the icon, the Windows App SDK bootstrapper, the bridge and the Swift and VC++ runtimes. Nothing to install besides the Windows App Runtime: unzip anywhere and run `ADBeam.exe`. The zip is about 26 MB, 69 MB unpacked, of which the Swift runtime is about 55 MB (36 MB of that is ICU) and `ADBeam.exe` 8 MB. Native AOT links with MSVC, so it needs the VC tools; the script hands it `link.exe` and the libraries itself (`IlcUseEnvironmentalTools`), since a Build Tools install without the C++ workload has no `vcvarsall` environment. ARM64 only for now: x64 needs the Swift x86_64 Windows platform SDK and its runtime DLLs, the x64 MSVC tools and libraries, and a `swift build --triple x86_64-unknown-windows-msvc` step.
+
+- *First start* takes longer (10 to 20 s in the test VM, Defender scanning the new files); later starts take under a second. Settings stay in `%APPDATA%\ADBeam\settings.json`. To remove the app, delete the folder and that file.
+- *Keep the folder together.* `ADBeam.exe` loads its XAML from `ADBeam.pri` next to it. Without that file it closes at start, logging `Cannot locate resource from 'ms-appx:///MainWindow.xaml'`; Windows Error Reporting files that as an APPCRASH in `combase.dll`, code `80004005`. WER re-logs queued reports later, so check the Report Id before you count a crash.
+- *SmartScreen.* `ADBeam.exe` isn't signed, so a downloaded copy gets "Windows protected your PC": click **More info**, then **Run anyway**. Or clear the download mark on the zip before extracting it, with Properties › General › **Unblock** or `Unblock-File .\ADBeam-*.zip`. With Smart App Control on, unsigned apps are blocked with no way past it short of turning Smart App Control off; only code signing fixes that.
+
+There's no MSIX or installer.
+
+`ADBeam.exe --use-adb <path>` sets the adb path at start; `--maximized` opens it maximized. `ADBEAM_TRACE=1` logs actions to stdout. To try it without a phone (see [Testing without a phone](#testing-without-a-phone)), point it at the `fake-adb.exe` from the root build, `.build\out\Products\Debug-windows-aarch64\fake-adb.exe`; set `FAKE_ADB_STATE` to the same file for the app and your `fake-adb sim …` commands if they need to share one.
+
+**Windows Defender Firewall.** The first time adb's server starts, Windows asks whether `adb.exe` may communicate. Allow it on Private networks: wireless debugging and mDNS discovery need inbound connections from the phone, and the network profile must be Private. Allowing it creates two inbound Allow rules (Private, TCP and UDP) named `Query User{…}`; dismissing the prompt adds Block rules instead. Check with `Get-NetFirewallRule | ? DisplayName -match adb`, and fix it in Windows Security › Firewall & network protection › Allow an app through firewall, or by removing the Block rules. When adb can't reach the phone, the app shows this hint.
+
+`swift test` at the root runs on Windows too; a small cmd shim (`Tests/CmdShim`) stands in for the tests' throwaway adb scripts, since Windows only runs `.exe` files. The test VM recipe (UTM on an Apple Silicon Mac) is in [windows/vm/README.md](windows/vm/README.md).
+
 ## Linux
 
 A native GTK 4 + libadwaita app in Swift (`linux/`, its own SwiftPM package that depends on the root package for `WirelessADBCore`). It calls GTK's and libadwaita's C APIs directly through two system-library targets found with pkg-config (`libadwaita-1`, `libqrencode`), with no Swift GTK binding in between. It draws the shared `ViewState` and sends `PairingModel.Action`s in-process, so every text and rule comes from the core, as on the Mac and on Windows. The QR code is encoded by libqrencode and drawn with Cairo.
@@ -158,6 +186,7 @@ Sources/WirelessADB       SwiftUI app, Bonjour watcher
 Sources/ADBSimulator      simulated adb server + phones
 Sources/fake-adb          adb stand-in backed by the simulator
 Tests/WirelessADBTests
+windows/                  C# WinUI 3 app (App/), build script (scripts/build.ps1), test VM recipe (vm/)
 linux/                    GTK 4 + libadwaita app (Sources/WirelessADBGtk), icons and .desktop entry (data/), scripts/install.sh, scripts/appimage.sh
 scripts/build-app.sh
 scripts/make-icon.swift   draws the icon → Resources/AppIcon.icns (run: swift scripts/make-icon.swift)
