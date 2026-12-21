@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 APP_NAME="ADBeam"
 BUNDLE_ID="dev.local.wirelessadb"
-VERSION="0.3.0"
+VERSION="0.4.0"
 APP="build/$APP_NAME.app"
 
 swift build -c release --arch arm64 --arch x86_64
@@ -26,7 +26,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>WirelessADB</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
-    <key>CFBundleVersion</key><string>5</string>
+    <key>CFBundleVersion</key><string>6</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>NSHighResolutionCapable</key><true/>
