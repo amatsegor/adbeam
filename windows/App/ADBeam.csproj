@@ -11,9 +11,11 @@
     <AssemblyTitle>ADBeam</AssemblyTitle>
     <ApplicationIcon>Assets\ADBeam.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Platforms>ARM64</Platforms>
-    <PlatformTarget>ARM64</PlatformTarget>
-    <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
+    <!-- build.ps1 passes the machine's: win-arm64 or win-x64. -->
+    <Platforms>ARM64;x64</Platforms>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-arm64</RuntimeIdentifier>
+    <PlatformTarget Condition="'$(RuntimeIdentifier)' == 'win-arm64'">ARM64</PlatformTarget>
+    <PlatformTarget Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</PlatformTarget>
     <SelfContained>true</SelfContained>
     <UseWinUI>true</UseWinUI>
     <!-- Unpackaged and framework-dependent on the installed Windows App Runtime 2 (Microsoft.WindowsAppRuntime.2,

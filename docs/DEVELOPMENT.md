@@ -23,6 +23,8 @@ scripts/                   macOS build and DMG, app icon (make-icon.swift)
 
 The version number for every platform is `VERSION` in `scripts/build-app.sh`.
 
+**x64 builds** for Linux and Windows come from GitHub Actions, started by hand: `gh workflow run x64-builds.yml`, then `gh run download`. Each run tests, builds and starts the app on x64.
+
 **Finding adb:** the path chosen in Settings, then the shell's `PATH`, `$ANDROID_HOME` / `$ANDROID_SDK_ROOT`, then each OS's usual SDK folders. A chosen path is checked with `adb version` before it is saved; if it disappears later, the app says so and searches again. `WIRELESS_ADB_AUTODETECT=0` runs the app as if adb weren't installed.
 
 ## Pairing protocol
@@ -89,7 +91,7 @@ sudo defaults write com.apple.network.local-network AllowedWiFiLocalNetworkAddre
 
 ## Windows
 
-`windows\scripts\build.ps1` builds for ARM64:
+`windows\scripts\build.ps1` builds for the machine it runs on (ARM64 or x64):
 
 - without options: a development build in `windows\App\bin\publish\`
 - with `-Portable`: the release zip in `windows\dist\`, compiled with Native AOT

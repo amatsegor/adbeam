@@ -1,0 +1,146 @@
+# x86_64 builds of ADBeam for Linux (AppImage) and Windows (zip). Runs only when started by hand:
+#   gh workflow run x64-builds.yml            # then: gh run watch, gh run download
+# Each job runs the tests, builds the package, starts the packaged app with a simulated phone and takes a screenshot.
+name: x64 builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: What to build
+        type: choice
+        options: [both, linux, windows]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: x64-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SWIFT_VERSION: 6.4.4
+
+jobs:
+  linux:
+    if: inputs.platform != 'windows'
+    runs-on: ubuntu-24.04
+    container: swift:6.4.4-noble # Ubuntu 24.04, the oldest system the AppImage supports
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install GTK 4, libadwaita and tools
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends \
+            libgtk-4-dev libadwaita-1-dev libqrencode-dev pkg-config curl file \
+            xvfb x11-apps imagemagick dbus-x11 adwaita-icon-theme librsvg2-common fonts-noto-core fonts-noto-color-emoji
+
+      - name: Test
+        run: swift test
+
+      - name: Build the AppImage
+        run: linux/scripts/appimage.sh
+
+      - name: Start the AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FAKE_ADB_STATE="$RUNNER_TEMP/state.json" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          export GSK_RENDERER=cairo GDK_BACKEND=x11 NO_AT_BRIDGE=1 DISPLAY=:99
+          FAKE="$(swift build --show-bin-path)/fake-adb"
+          "$FAKE" sim add-phone --serial 1C2D3E4F5G --model Pixel_9 --host 192.168.1.20
+          mkdir -p "$XDG_CONFIG_HOME/ADBeam"
+          echo "{\"adbPath\": \"$FAKE\", \"alwaysDiscoverPairing\": true}" > "$XDG_CONFIG_HOME/ADBeam/settings.json"
+          Xvfb :99 -screen 0 1100x800x24 & sleep 2
+          APPIMAGE=$(ls linux/dist/*.AppImage)
+          file "$APPIMAGE"
+          dbus-run-session -- "$APPIMAGE" --appimage-extract-and-run > app.log 2>&1 & sleep 20
+          cat app.log
+          pgrep -x adbeam || { echo "::error::ADBeam isn't running after 20 s"; exit 1; }
+          import -window root linux-x64.png
+          pkill -x adbeam
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: "linux/dist/*.AppImage", archive: false, if-no-files-found: error, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { path: linux-x64.png, archive: false, if-no-files-found: ignore, retention-days: 14 }
+
+  windows:
+    if: inputs.platform != 'linux'
+    runs-on: windows-2025 # Visual Studio 2022, Windows 11 SDK and .NET 10 are installed
+    timeout-minutes: 75
+    defaults: { run: { shell: powershell } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Swift
+        run: |
+          $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
+          $v = $env:SWIFT_VERSION; $exe = "$env:RUNNER_TEMP\swift.exe"
+          curl.exe -fsSL --retry 3 -o $exe "https://download.swift.org/swift-$v-release/windows10/swift-$v-RELEASE/swift-$v-RELEASE-windows10.exe"
+          if ($LASTEXITCODE) { throw "download failed" }
+          $sig = Get-AuthenticodeSignature $exe
+          "Signature: $($sig.Status), $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne "Valid") { throw "the Swift installer isn't validly signed" }
+          $p = Start-Process $exe -ArgumentList "/quiet", "/norestart" -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { throw "Swift installer: exit code $($p.ExitCode)" }
+          # The installer changes the registry's environment; hand it to the next steps.
+          foreach ($scope in "Machine", "User") {
+            $vars = [Environment]::GetEnvironmentVariables($scope)
+            if ($vars["SDKROOT"]) { "SDKROOT=$($vars["SDKROOT"])" | Out-File $env:GITHUB_ENV -Append -Encoding utf8 }
+            $vars["Path"] -split ";" | Where-Object { $_ -match "\\Swift\\" } | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+          }
+
+      - name: Pick .NET 10
+        run: |
+          swift --version
+          dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature --force
+          dotnet --version
+
+      - name: Test
+        run: swift test
+
+      - name: Build the zip
+        run: windows\scripts\build.ps1 -Portable
+
+      - name: Install the Windows App Runtime
+        run: |
+          $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
+          $exe = "$env:RUNNER_TEMP\winappruntime.exe"
+          curl.exe -fsSL --retry 3 -o $exe "https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe"
+          if ($LASTEXITCODE) { throw "download failed" }
+          $sig = Get-AuthenticodeSignature $exe
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "unexpected signature: $($sig.Status)" }
+          $p = Start-Process $exe -ArgumentList "--quiet" -Wait -PassThru
+          if ($p.ExitCode) { throw "Windows App Runtime installer: exit code $($p.ExitCode)" }
+
+      - name: Start the app from the zip
+        run: |
+          $ErrorActionPreference = "Stop"
+          $d = "$env:RUNNER_TEMP\app"; Expand-Archive (Get-Item windows\dist\*.zip).FullName $d
+          $env:FAKE_ADB_STATE = "$env:RUNNER_TEMP\state.json"
+          $fake = (Get-ChildItem .build -Recurse -Filter fake-adb.exe | Select-Object -First 1).FullName
+          & $fake sim add-phone --serial 1C2D3E4F5G --model Pixel_9 --host 192.168.1.20
+          $p = Start-Process "$d\ADBeam\ADBeam.exe" -ArgumentList "--use-adb", "`"$fake`"", "--maximized" -PassThru
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $b = New-Object Drawing.Bitmap $r.Width, $r.Height
+          [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$pwd\windows-x64.png")
+          $p.Refresh()
+          if ($p.HasExited) {
+            Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List Message
+            throw "ADBeam exited: $($p.ExitCode)"
+          }
+          "ADBeam is running, responding: $($p.Responding)"
+          $p | Stop-Process -Force
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { path: 'windows\dist\*.zip', archive: false, if-no-files-found: error, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { path: windows-x64.png, archive: false, if-no-files-found: ignore, retention-days: 14 }

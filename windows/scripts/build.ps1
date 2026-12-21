@@ -4,9 +4,10 @@
 #     Output: windows\App\bin\publish\ (a folder with the .NET and Swift runtimes; the Windows App Runtime 2 must be
 #     installed).
 #   powershell -ExecutionPolicy Bypass -File windows\scripts\build.ps1 -Portable
-#     Output: windows\dist\ADBeam-<version>-win-arm64.zip, an ADBeam\ folder: the app compiled with Native AOT, the
+#     Output: windows\dist\ADBeam-<version>-win-<arch>.zip, an ADBeam\ folder: the app compiled with Native AOT, the
 #     release bridge and the Swift and VC++ runtimes. The version is the app's, from scripts/build-app.sh.
-# ARM64 only: x64 needs the Swift x86_64 Windows platform SDK and runtime, and the x64 VC++ tools (README, Windows).
+# Builds for the machine it runs on: win-arm64 or win-x64 (no cross-compiling). GitHub Actions builds x64
+# (.github/workflows/x64-builds.yml).
 param(
     [ValidateSet("debug", "release")][string]$SwiftConfig = "debug",
     [switch]$Portable
@@ -15,9 +16,12 @@ $ErrorActionPreference = "Stop"
 
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $app = Join-Path $root "windows\App"
-$rid = "win-arm64"
-$swiftArch = "aarch64"
-$msvcArch = "arm64"
+$msvcArch, $swiftArch = switch ($env:PROCESSOR_ARCHITECTURE) {
+    "ARM64" { "arm64", "aarch64" }
+    "AMD64" { "x64", "x86_64" }
+    default { throw "unsupported machine: $_" }
+}
+$rid = "win-$msvcArch"
 if ($Portable) { $SwiftConfig = "release" } # no swiftSwiftOnoneSupport, smaller and faster
 $out = if ($Portable) { Join-Path $app "bin\portable\publish" } else { Join-Path $app "bin\publish" }
 $native = Join-Path $app "bin\native\$rid" # ADBeamNativeDir's default in ADBeam.csproj
@@ -46,7 +50,7 @@ if (-not (Test-Path $bridge)) { throw "not found: $bridge" }
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -products * -property installationPath
 $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
-    Where-Object { $_.FullName -match "Hostarm64\\arm64" } | Select-Object -First 1 -ExpandProperty FullName
+    Where-Object { $_.FullName -match "Host$msvcArch\\$msvcArch\\" } | Select-Object -First 1 -ExpandProperty FullName
 $swiftCore = (& where.exe swiftCore.dll | Select-Object -First 1)
 if (-not $swiftCore) { throw "swiftCore.dll not on PATH (Swift runtime)" }
 $runtime = Split-Path $swiftCore
