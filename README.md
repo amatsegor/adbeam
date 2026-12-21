@@ -7,13 +7,14 @@ Pair Android phones for **wireless debugging** by QR code or 6-digit code, witho
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mac-dark.png">
-    <img src="docs/screenshots/mac-light.png" width="860" alt="ADBeam on macOS: the pairing QR code on the left, connected and nearby phones on the right">
+    <img src="docs/screenshots/mac-light.png" width="100%" alt="ADBeam on macOS: the pairing QR code on the left, connected and nearby phones on the right">
   </picture>
+  <br><br>
+  <img src="docs/screenshots/windows.png" width="48.5%" alt="ADBeam on Windows 11">
+  &nbsp;<img src="docs/screenshots/linux.png" width="48.5%" alt="ADBeam on Linux with GNOME">
+  <br>
+  <sub>macOS (top), Windows (left) and Linux (right)</sub>
 </p>
-
-| Windows | Linux |
-|---|---|
-| <img src="docs/screenshots/windows.png" alt="ADBeam on Windows 11"> | <img src="docs/screenshots/linux.png" alt="ADBeam on Linux with GNOME"> |
 
 ## Install
 
