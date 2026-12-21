@@ -1,4 +1,4 @@
-<h1><img src="docs/icon.png" width="44" align="center" alt=""> ADBeam</h1>
+<h1><img src="docs/icon.png" width="44" align="absmiddle" alt=""> ADBeam</h1>
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
