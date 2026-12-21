@@ -46,7 +46,7 @@ How the Windows version was built and tried on an Apple Silicon Mac. Nothing her
    The app needs the Windows App Runtime 2.7.0 or later (`winget install Microsoft.WindowsAppRuntime.2`). Anything packaged as MSIX can't be
    installed from an SSH session (access denied): run it from the VM's desktop, or through a scheduled task that runs
    in the signed-in session. GUI apps must be started the same way, since an SSH session has no desktop.
-6. **Sources**: copy the repository to `C:\src\AndroidWirelessDebug`, then follow README › Windows.
+6. **Sources**: copy the repository to `C:\src\AndroidWirelessDebug`, then follow [docs/DEVELOPMENT.md › Windows](../../docs/DEVELOPMENT.md#windows).
 
 Memory: the Mac has 16 GB. The Windows VM gets 7 GB; with a second VM running (or merely paused, which keeps its RAM)
 the Mac swaps and the VM crawls.
