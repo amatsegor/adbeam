@@ -1,8 +1,23 @@
 # ADBeam
 
-A small Mac app for pairing Android phones for **wireless debugging**, by QR code or 6-digit pairing code, the way Android Studio's *Pair devices using Wi-Fi* dialog does, without starting Android Studio.
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+A small native app for pairing Android phones for **wireless debugging**, by QR code or 6-digit pairing code, the way Android Studio's *Pair devices using Wi-Fi* dialog does, without starting Android Studio. For macOS, Windows and Linux.
 
 It drives the `adb` you already have, so no extra dependencies are needed.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mac-dark.png">
+    <img src="docs/screenshots/mac-light.png" width="860" alt="ADBeam on macOS: the pairing QR code on the left, connected and nearby phones on the right">
+  </picture>
+</p>
+
+| Windows | Linux |
+|---|---|
+| <img src="docs/screenshots/windows.png" alt="ADBeam on Windows 11"> | <img src="docs/screenshots/linux.png" alt="ADBeam on Linux with GNOME"> |
+
+<sub>The phones in the screenshots are simulated: see [Testing without a phone](#testing-without-a-phone).</sub>
 
 ## Build and run
 
@@ -191,3 +206,7 @@ linux/                    GTK 4 + libadwaita app (Sources/WirelessADBGtk), icons
 scripts/build-app.sh
 scripts/make-icon.swift   draws the icon → Resources/AppIcon.icns (run: swift scripts/make-icon.swift)
 ```
+
+## License
+
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), © 2026 Artur Matsehor: MIT-style terms for everyone except Anthropic, PBC and its affiliates. It is source-available rather than OSI open source. The license text comes from [the-shop/mitnc](https://github.com/the-shop/mitnc). Third-party dependencies keep their own licenses.
