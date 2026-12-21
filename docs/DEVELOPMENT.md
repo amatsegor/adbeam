@@ -4,6 +4,7 @@
 - [Pairing protocol](#pairing-protocol)
 - [Trying it without a phone](#trying-it-without-a-phone)
 - [macOS](#macos) · [Windows](#windows) · [Linux](#linux)
+- [Releasing](#releasing)
 
 ## How it fits together
 
@@ -22,8 +23,6 @@ scripts/                   macOS build and DMG, app icon (make-icon.swift)
 ```
 
 The version number for every platform is `VERSION` in `scripts/build-app.sh`.
-
-**x64 builds** for Linux and Windows come from GitHub Actions, started by hand: `gh workflow run x64-builds.yml`, then `gh run download`. Each run tests, builds and starts the app on x64.
 
 **Finding adb:** the path chosen in Settings, then the shell's `PATH`, `$ANDROID_HOME` / `$ANDROID_SDK_ROOT`, then each OS's usual SDK folders. A chosen path is checked with `adb version` before it is saved; if it disappears later, the app says so and searches again. `WIRELESS_ADB_AUTODETECT=0` runs the app as if adb weren't installed.
 
@@ -124,3 +123,15 @@ The AppImage includes the Swift runtime and libqrencode, but uses the system's G
 - **Debugging:** `ADBEAM_TRACE=1` logs actions to stdout.
 - **Main loop:** GLib's main loop doesn't drain Swift's main queue, so the app does it itself (`linux/Sources/WirelessADBGtk/GLib.swift`).
 - **In a VM:** use bridged networking to see real phones. If icons are missing under UTM/QEMU, set `GSK_RENDERER=gl`.
+
+## Releasing
+
+Changes for a version are collected on its branch: `v040` for 0.4.0. `main` is always the last release.
+
+1. **Start the version:** create the branch from `main`, set `VERSION` and raise `CFBundleVersion` in `scripts/build-app.sh`, and add a section for the version to `CHANGELOG.md`. That section becomes the release notes.
+2. **Try it (optional):** `gh workflow run release.yml --ref v040` builds and tests every platform without publishing. Get the files with `gh run download`.
+3. **Release it:** merge the branch into `main`. GitHub Actions ([release.yml](../.github/workflows/release.yml)) builds every platform and, if everything passes, tags the commit and publishes the release.
+
+A push to `main` that keeps the version number doesn't build anything. If a build fails, nothing is published: rerun the failed jobs, or push a fix to `main`.
+
+**macOS signing.** The app is signed ad-hoc unless the repository has the secrets `MACOS_CERTIFICATE` (a certificate and its private key, exported from Keychain Access as .p12, in base64) and `MACOS_CERTIFICATE_PASSWORD`. With an ad-hoc signature, macOS may ask for local network access again after every update.
